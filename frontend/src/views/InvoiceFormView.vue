@@ -10,6 +10,7 @@ import Message from 'primevue/message';
 import Select from 'primevue/select';
 import ToggleSwitch from 'primevue/toggleswitch';
 import type {
+  BankDetails,
   InstructorInvoicePrefillDto,
   InvoiceDraftDto,
   InvoiceEmailText,
@@ -19,6 +20,7 @@ import type {
 import { calculateInvoiceTotals, INVOICE_VAT_PERCENT } from 'shared';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import BankDetailsFields from '../components/BankDetailsFields.vue';
 import FormSection from '../components/ui/FormSection.vue';
 import InvoiceEmailTextEditor from '../components/InvoiceEmailText.vue';
 import LineItemsEditor from '../components/LineItemsEditor.vue';
@@ -27,6 +29,7 @@ import { useConfirmAction } from '../composables/useConfirmAction';
 import { useNotify } from '../composables/useNotify';
 import { useUnsavedChangesGuard } from '../composables/useUnsavedChangesGuard';
 import { useAppStore } from '../stores/app';
+import { bankDetailsOf } from '../utils/recipientForm';
 import { formatCents, formatDate, fromIsoDate, toIsoDate } from '../utils/format';
 import { errorMessage, NO_RESPONSE_ON_CREATE, requestJson } from '../utils/requestJson';
 
@@ -53,6 +56,7 @@ type FieldKey = 'name' | 'street' | 'city' | 'invoiceDate' | 'title' | 'lineItem
 const fieldErrors = ref<Partial<Record<FieldKey, string>>>({});
 
 const recipient = ref<InvoiceRecipientDto | null>(null);
+const bankDetails = ref<BankDetails>(emptyBankDetails());
 const recipientSearch = ref('');
 const recipientSuggestions = ref<InvoiceRecipientDto[]>([]);
 const recipientSearched = ref(false);
@@ -83,7 +87,12 @@ const emailTextInvalid = ref(false);
 
 /** Form state as last loaded or saved; anything else counts as unsaved changes. */
 function formSnapshot(): string {
-  return JSON.stringify([inputs.value, recipient.value?.id ?? null, emailText.value]);
+  return JSON.stringify([
+    inputs.value,
+    recipient.value?.id ?? null,
+    emailText.value,
+    inputs.value.directDebit ? bankDetails.value : null,
+  ]);
 }
 const savedSnapshot = ref(formSnapshot());
 const hasUnsavedChanges = computed(() => formSnapshot() !== savedSnapshot.value);
@@ -154,13 +163,18 @@ function onRecipientInput(value: string | InvoiceRecipientDto | null) {
   recipientSearch.value = typeof value === 'string' ? value : (value?.name ?? '');
 }
 
-/** Copies the recipient master record into the address fields. */
+function emptyBankDetails(): BankDetails {
+  return { accountHolder: '', iban: '', bic: '', mandateReference: '', mandateSignatureDate: '' };
+}
+
+/** Copies the recipient master record into the address and bank fields. */
 function fillRecipientFields(r: InvoiceRecipientDto) {
   inputs.value.name = r.name;
   inputs.value.street = r.street;
   inputs.value.city = r.city;
   inputs.value.email = r.email ?? '';
   inputs.value.salutation = r.salutation ?? '';
+  bankDetails.value = bankDetailsOf(r);
 }
 
 function recipientFieldsOf(i: InvoiceInputs): string[] {
@@ -255,6 +269,7 @@ async function loadDraft() {
   emailText.value = { emailSubject: data.emailSubject, emailBody: data.emailBody };
   recipient.value = data.recipient;
   recipientSearch.value = data.recipient.name;
+  bankDetails.value = bankDetailsOf(data.recipient);
   draftLoaded.value = true;
 }
 
@@ -309,8 +324,15 @@ function recipientRequestBody(): Record<string, unknown> {
       salutation: inputs.value.salutation,
     };
   }
+  if (inputs.value.directDebit) body.bankDetails = bankDetails.value;
   // Only a saved draft carries an email text; a new one gets it from the template on the server
   if (isDraft && draftLoaded.value) body.emailText = emailText.value;
+  return body;
+}
+
+function revisionRequestBody(): Record<string, unknown> {
+  const body: Record<string, unknown> = { inputs: inputs.value };
+  if (inputs.value.directDebit) body.bankDetails = bankDetails.value;
   return body;
 }
 
@@ -348,7 +370,7 @@ async function submit() {
       ? await requestJson(`/api/invoice/${invoiceId}/revision`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ inputs: inputs.value }),
+          body: JSON.stringify(revisionRequestBody()),
         })
       : await requestJson('/api/invoice', {
           method: 'POST',
@@ -681,6 +703,11 @@ function onFormSubmit() {
             <p data-testid="gross" class="gross">{{ formatCents(grossCents) }}</p>
           </div>
         </div>
+        <BankDetailsFields
+          v-if="inputs.directDebit"
+          v-model="bankDetails"
+          :fallback-holder="inputs.name"
+        />
       </FormSection>
 
       <FormSection title="Email">

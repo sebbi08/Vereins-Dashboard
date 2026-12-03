@@ -2,6 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import AutoComplete from 'primevue/autocomplete';
 import type {
+  BankDetails,
   InstructorInvoicePrefillDto,
   InvoiceDraftDto,
   InvoiceInputs,
@@ -42,6 +43,7 @@ interface FormVM {
   inputs: InvoiceInputs;
   recipient: InvoiceRecipientDto | null;
   loadError: string;
+  bankDetails: BankDetails;
 }
 
 function vm(wrapper: VueWrapper): FormVM {
@@ -1077,5 +1079,169 @@ describe('InvoiceFormView — unsaved changes', () => {
 
     expect(await tryLeave()).toBe(true);
     expect(confirmAction).not.toHaveBeenCalled();
+  });
+});
+
+describe('InvoiceFormView — bank details', () => {
+  const bank: BankDetails = {
+    accountHolder: 'Anna Alt',
+    iban: 'DE89370400440532013000',
+    bic: 'COBADEFFXXX',
+    mandateReference: 'MV-7',
+    mandateSignatureDate: '2026-03-01',
+  };
+  const annaWithBank: InvoiceRecipientDto = { ...anna, ...bank };
+
+  async function fillValid(wrapper: VueWrapper) {
+    Object.assign(vm(wrapper).inputs, {
+      name: 'Bernd Bach',
+      street: 'Weg 2',
+      city: '54321 Bonn',
+      title: 'Miete',
+    });
+    vm(wrapper).inputs.lineItems[0] = { text: 'Raum', priceInCents: 1000 };
+    await flushPromises();
+  }
+
+  async function turnOnDirectDebit(wrapper: VueWrapper) {
+    vm(wrapper).inputs.directDebit = true;
+    await flushPromises();
+  }
+
+  it('shows bank details only when direct debit is on', async () => {
+    const wrapper = await mountForm();
+    expect(wrapper.find('[data-testid="bank-iban"]').exists()).toBe(false);
+    await turnOnDirectDebit(wrapper);
+    expect(wrapper.find('[data-testid="bank-iban"]').exists()).toBe(true);
+    vm(wrapper).inputs.directDebit = false;
+    await flushPromises();
+    expect(wrapper.find('[data-testid="bank-iban"]').exists()).toBe(false);
+  });
+
+  it('prefills bank details from the selected recipient', async () => {
+    const wrapper = await mountForm();
+    wrapper.findComponent(AutoComplete).vm.$emit('option-select', { value: annaWithBank });
+    await turnOnDirectDebit(wrapper);
+    expect(vm(wrapper).bankDetails).toEqual(bank);
+    expect((wrapper.find('[data-testid="bank-iban"]').element as HTMLInputElement).value).toBe(
+      bank.iban,
+    );
+  });
+
+  it('prefills bank details for an instructor invoice', async () => {
+    setRoute({}, { fromInstructor: '5' });
+    replies['GET /api/instructor/5/invoice-prefill'] = {
+      status: 200,
+      body: { recipient: annaWithBank, title: 'T', lineItems: [{ text: 'x', priceInCents: 100 }] },
+    };
+    const wrapper = await mountForm();
+    expect(vm(wrapper).bankDetails).toEqual(bank);
+  });
+
+  it('clears bank details on "New recipient"', async () => {
+    const wrapper = await mountForm();
+    wrapper.findComponent(AutoComplete).vm.$emit('option-select', { value: annaWithBank });
+    await flushPromises();
+    await wrapper.find('[data-testid="recipient-new"]').trigger('click');
+    expect(vm(wrapper).bankDetails.iban).toBe('');
+  });
+
+  it('sends bank details with the invoice when direct debit is on', async () => {
+    replies['POST /api/invoice'] = { status: 201, body: { invoiceId: 77, pdfStatus: 'OK' } };
+    const wrapper = await mountForm();
+    await fillValid(wrapper);
+    await turnOnDirectDebit(wrapper);
+    vm(wrapper).bankDetails = bank;
+    await flushPromises();
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+    expect(bodyOf('POST /api/invoice').bankDetails).toEqual(bank);
+  });
+
+  it('does not send bank details for bank transfer', async () => {
+    replies['POST /api/invoice'] = { status: 201, body: { invoiceId: 77, pdfStatus: 'OK' } };
+    const wrapper = await mountForm();
+    await fillValid(wrapper);
+    vm(wrapper).bankDetails = bank;
+    await flushPromises();
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+    expect(bodyOf('POST /api/invoice')).not.toHaveProperty('bankDetails');
+  });
+
+  it('sends bank details with a revision', async () => {
+    setRoute({ id: '3' });
+    replies['GET /api/invoice/3'] = {
+      status: 200,
+      body: {
+        id: 3,
+        recipient: annaWithBank,
+        activeRevision: {
+          inputs: {
+            ...draftDto.inputs,
+            directDebit: true,
+            invoiceDate: '2026-01-15T00:00:00.000Z',
+            name: 'Anna Alt',
+          },
+        },
+      },
+    };
+    replies['POST /api/invoice/3/revision'] = { status: 201, body: { pdfStatus: 'OK' } };
+    const wrapper = await mountForm();
+    expect(vm(wrapper).bankDetails).toEqual(bank);
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+    const body = bodyOf('POST /api/invoice/3/revision');
+    expect(body.bankDetails).toEqual(bank);
+    expect(Object.keys(body).sort()).toEqual(['bankDetails', 'inputs']);
+  });
+
+  it('sends bank details with a draft, even incomplete', async () => {
+    setRoute({ draftId: '42' });
+    replies['GET /api/invoice-draft/42'] = {
+      status: 200,
+      body: {
+        ...draftDto,
+        inputs: { ...draftDto.inputs, directDebit: true },
+        recipient: { ...draftDto.recipient, iban: bank.iban },
+      },
+    };
+    replies['PUT /api/invoice-draft/42'] = { status: 200, body: { draftId: 42 } };
+    const wrapper = await mountForm();
+    expect(vm(wrapper).bankDetails.iban).toBe(bank.iban);
+    await wrapper.find('[data-testid="save-draft"]').trigger('click');
+    await flushPromises();
+    expect(bodyOf('PUT /api/invoice-draft/42').bankDetails).toEqual({
+      ...vm(wrapper).bankDetails,
+      iban: bank.iban,
+    });
+  });
+
+  it('counts edited bank details as unsaved changes', async () => {
+    confirmAction.mockResolvedValue(false);
+    setRoute({ draftId: '42' });
+    replies['GET /api/invoice-draft/42'] = {
+      status: 200,
+      body: { ...draftDto, inputs: { ...draftDto.inputs, directDebit: true } },
+    };
+    const wrapper = await mountForm();
+    expect(await tryLeave()).toBe(true);
+    vm(wrapper).bankDetails = { ...bank };
+    await flushPromises();
+    expect(await tryLeave()).toBe(false);
+  });
+
+  it('shows the server message for incomplete bank details', async () => {
+    replies['POST /api/invoice'] = {
+      status: 400,
+      body: { error: 'Mandate reference is required' },
+    };
+    const wrapper = await mountForm();
+    await fillValid(wrapper);
+    await turnOnDirectDebit(wrapper);
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+    expect(notify.error).toHaveBeenCalledWith('Mandate reference is required');
+    expect(mockPush).not.toHaveBeenCalled();
   });
 });
