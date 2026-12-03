@@ -20,6 +20,9 @@ Volume: 2–5 direct-debit invoices a month, all to instructors (room rent).
 - **"In a file" is not "paid".** Paid stays a separate flag; the existing bank booking import marks
   the invoice paid once the collected amount shows up on the club account (it finds the invoice
   number in the purpose text).
+- **Recipient editing gets a dialog (agreed 2026-12-03).** Editing recipients inline in the
+  settings table is cumbersome; it is replaced by an edit dialog that also holds the bank details.
+  The recipients stay on the Invoice Settings page.
 - **Library: [`sepa`](https://github.com/kewisch/sepa.js) from npm** (MPL-2.0, ships TypeScript
   types, works in node and the browser). Chosen over a hand-written XML builder because it will be
   reused for other SEPA files later (e.g. transfers, pain.001).
@@ -45,7 +48,9 @@ Volume: 2–5 direct-debit invoices a month, all to instructors (room rent).
 - Pre-notification handling beyond the existing invoice text ("Der Betrag wird in den nächsten
   Tagen mit dem Vermerk … eingezogen").
 - Returned debits (Rücklastschriften). The user handles those by hand (e.g. unmarks paid).
-- Editing bank details on the instructor form. They are edited on the invoice form only.
+- Editing bank details on the instructor form. They are edited on the invoice form and in the
+  recipient dialog.
+- A separate recipients page or menu entry. The recipients stay in Invoice Settings.
 - B2B direct debits, other currencies, several club accounts.
 
 ## Anti-goals
@@ -125,6 +130,46 @@ mandate signature date. Values are prefilled from the selected recipient.
   are parsed in `services/requestParsing.ts`.
 - The invoice PDF is unchanged (no IBAN on the invoice).
 
+## Recipient dialog
+
+The Recipients tab in Invoice Settings keeps its table, search and delete button, but loses row
+editing (`edit-mode="row"` and the row editor column go away).
+
+```
+Name          City        Email            Direct debit
+Müller, Anna  Musterstadt anna@…           ✓              [✎] [🗑]
+Weber, Tom    Musterstadt –                –              [✎] [🗑]
+
+┌ Edit recipient ─────────────────────────────────────┐
+│ Address      Salutation [Frau     ]                 │
+│              Name       [Müller, Anna            ]  │
+│              Street     [Hauptstr. 1             ]  │
+│              City       [12345 Musterstadt       ]  │
+│ Email        Email      [anna@…                  ]  │
+│ Direct debit Account holder [Anna Müller         ]  │
+│              IBAN       [DE89 3704 0044 0532 0130 00] │
+│              BIC        [                ] optional │
+│              Mandate reference [MV-UL-007        ]  │
+│              Mandate signed on [01.03.2024]         │
+│                                  [Cancel] [Save]    │
+└─────────────────────────────────────────────────────┘
+```
+
+- Clicking a row or its edit button opens the dialog. The table gets a "Direct debit" column
+  (✓ when the bank details are complete) and drops the Street and Salutation columns to make
+  room (they are in the dialog).
+- The dialog is a component (`RecipientEditDialog.vue`) that the direct debit page reuses: the
+  "Bank details missing" warning there opens it, and after saving the invoice becomes selectable
+  without a new revision.
+- Saving uses `PATCH /api/invoice-recipient/:id`, extended by the bank fields. Like a draft, the
+  recipient may hold incomplete bank details (and fields can be cleared), but invalid values are
+  rejected with the same messages as on the invoice form. Errors from the server are shown in the
+  dialog; the dialog stays open.
+- The dialog guards unsaved changes (closing with changes asks first), in the spirit of
+  `useUnsavedChangesGuard`.
+- Account holder is prefilled with the name only when it is empty and the user starts entering
+  bank details.
+
 ## Settings
 
 Invoice Settings page gets a "Direct debit" section: club name (account holder), club IBAN,
@@ -151,8 +196,8 @@ Direct debits                                   Collection date: [05.12.2026]
 
 - **Open** lists invoices that are active (`AKTIV`), have direct debit on in the active revision,
   are not paid, and are not in an export. Amount = gross of the active revision.
-- Invoices whose recipient lacks complete bank details are listed with a warning, cannot be
-  selected, and link to the invoice so the user can add them via a new revision.
+- Invoices whose recipient lacks complete bank details are listed with a warning and cannot be
+  selected; the warning opens the recipient dialog (see above).
 - All selectable invoices are preselected.
 - **Collection date** defaults to the third calendar day from today, moved to the next Monday if
   it falls on a weekend; it must be after today. Bank holidays are not considered.
@@ -219,7 +264,8 @@ city field is not structured (postcode/town).
   is matched CONFIDENT; settings GET/PUT validation; invoice save with direct
   debit requires complete bank details and updates the recipient in place; draft save accepts
   incomplete bank details.
-- Frontend: bank details section shows/hides with the toggle and prefills from the recipient;
+- Frontend: recipient dialog opens from the table, saves via PATCH, shows server errors, guards
+  unsaved changes; table shows the direct debit column. Bank details section shows/hides with the toggle and prefills from the recipient;
   direct debit page selection, totals, disabled rows, undo confirm.
 - E2E: create a direct-debit invoice with bank details, export it, check it leaves the open list.
 
@@ -231,7 +277,10 @@ city field is not structured (postcode/town).
 - Collection date default (third day, weekend → Monday), no bank holiday calendar.
 - The XML is not stored; no re-download (undo and export again).
 - Per-invoice "Remove from SEPA file"; whole-file undo blocked while an invoice of it is paid.
-- Bank details edited on the invoice form only; drafts may hold incomplete bank details.
+- Drafts and the recipient dialog may hold incomplete bank details; only an invoice with direct
+  debit needs them complete.
+- Recipient table drops Street and Salutation columns; the dialog is reused on the direct debit
+  page.
 - Invoices without complete bank details are shown but cannot be selected.
 
 ## Left to the builder
