@@ -22,7 +22,7 @@ import {
   type TemplateDto,
 } from 'shared';
 import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import RecipientEditDialog from '../components/RecipientEditDialog.vue';
 import TemplateCard from '../components/TemplateCard.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
@@ -33,6 +33,10 @@ import { useAppStore } from '../stores/app';
 import { isControlClick } from '../utils/tableRowClick';
 
 const router = useRouter();
+const route = useRoute();
+const TAB_VALUES = ['template', 'email', 'recipients', 'direct-debit'];
+const queryTab = Array.isArray(route.query.tab) ? route.query.tab[0] : route.query.tab;
+const initialTab = queryTab && TAB_VALUES.includes(queryTab) ? queryTab : 'template';
 const store = useAppStore();
 const notify = useNotify();
 const { confirmAction } = useConfirmAction();
@@ -271,7 +275,7 @@ onMounted(() => {
       </template>
     </PageHeader>
 
-    <Tabs value="template">
+    <Tabs :value="initialTab">
       <TabList>
         <Tab value="template">Template &amp; preview</Tab>
         <Tab value="email">Email</Tab>

@@ -2,7 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import type { EmailSettings, InvoiceRecipientDto, TemplateDto } from 'shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import RecipientEditDialog from '../components/RecipientEditDialog.vue';
 import TemplateCard from '../components/TemplateCard.vue';
 import { useAppStore } from '../stores/app';
@@ -13,7 +13,7 @@ const { notify } = vi.hoisted(() => ({
   notify: { success: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock('vue-router', () => ({ useRouter: vi.fn() }));
+vi.mock('vue-router', () => ({ useRoute: vi.fn(), useRouter: vi.fn() }));
 vi.mock('../composables/useNotify', () => ({ useNotify: () => notify }));
 const { confirmAction } = vi.hoisted(() => ({ confirmAction: vi.fn() }));
 vi.mock('../composables/useConfirmAction', () => ({
@@ -120,6 +120,7 @@ beforeEach(() => {
   confirmAction.mockReset().mockResolvedValue(true);
   Object.values(notify).forEach((fn) => fn.mockReset());
   vi.stubGlobal('fetch', fetchMock);
+  vi.mocked(useRoute).mockReturnValue({ query: {} } as unknown as ReturnType<typeof useRoute>);
   vi.mocked(useRouter).mockReturnValue({ back: vi.fn() } as unknown as ReturnType<
     typeof useRouter
   >);
@@ -392,6 +393,30 @@ describe('InvoiceSettingsView', () => {
         'This recipient has invoices and cannot be deleted',
       );
       expect(wrapper.findAll('.recipient-row')).toHaveLength(2);
+    });
+  });
+
+  describe('initial tab', () => {
+    function activeTab(wrapper: VueWrapper) {
+      return wrapper.find('[role="tab"][aria-selected="true"]').text();
+    }
+
+    it('opens the template tab by default', async () => {
+      expect(activeTab(await mountView())).toContain('Template');
+    });
+
+    it('opens the tab named in the query', async () => {
+      vi.mocked(useRoute).mockReturnValue({
+        query: { tab: 'direct-debit' },
+      } as unknown as ReturnType<typeof useRoute>);
+      expect(activeTab(await mountView())).toBe('Direct debit');
+    });
+
+    it('falls back to the template tab for an unknown value', async () => {
+      vi.mocked(useRoute).mockReturnValue({
+        query: { tab: 'nope' },
+      } as unknown as ReturnType<typeof useRoute>);
+      expect(activeTab(await mountView())).toContain('Template');
     });
   });
 

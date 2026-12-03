@@ -128,7 +128,9 @@ function bodyOf(key: string): Record<string, unknown> {
 async function mountView(): Promise<VueWrapper> {
   const wrapper = mount(DirectDebitView, {
     attachTo: document.body,
-    global: withPrimeVue({ stubs: { RouterLink: { template: '<a><slot /></a>' } } }),
+    global: withPrimeVue({
+      stubs: { RouterLink: { props: ['to'], template: '<a :data-to="to"><slot /></a>' } },
+    }),
   });
   await flushPromises();
   return wrapper;
@@ -249,13 +251,26 @@ describe('DirectDebitView', () => {
     expect(calls().filter((c) => c === 'GET /api/direct-debit/open')).toHaveLength(2);
   });
 
-  it('reports a network error without reloading', async () => {
+  it('reports a network error and reloads the lists', async () => {
     const wrapper = await mountView();
     replies['POST /api/direct-debit/export'] = { status: 200 };
     fetchMock.mockRejectedValueOnce(new Error('offline'));
     await downloadButton(wrapper).trigger('click');
     await flushPromises();
     expect(notify.error).toHaveBeenCalledWith('Network error');
+    expect(calls().filter((c) => c === 'GET /api/direct-debit/open')).toHaveLength(2);
+    expect(calls().filter((c) => c === 'GET /api/direct-debit/exports')).toHaveLength(2);
+  });
+
+  it('links to the direct debit tab of the settings', async () => {
+    replies['GET /api/settings/direct-debit'] = {
+      status: 200,
+      body: { name: '', iban: '', bic: '', creditorId: '' },
+    };
+    const wrapper = await mountView();
+    expect(wrapper.find('[data-testid="creditor-missing"] a').attributes('data-to')).toBe(
+      '/invoice/settings?tab=direct-debit',
+    );
   });
 
   it('blocks the download until the club details are set', async () => {
@@ -283,6 +298,9 @@ describe('DirectDebitView', () => {
     await wrapper.find('[data-testid="undo-5"]').trigger('click');
     await flushPromises();
     expect(confirmAction).toHaveBeenCalledTimes(1);
+    expect(confirmAction.mock.calls[0][0].message).toBe(
+      'Only undo this file if it was not uploaded or the bank rejected it. Otherwise its invoices will be collected again with the next file.',
+    );
     expect(calls()).toContain('DELETE /api/direct-debit/exports/5');
     expect(notify.success).toHaveBeenCalled();
     expect(calls().filter((c) => c === 'GET /api/direct-debit/open')).toHaveLength(2);

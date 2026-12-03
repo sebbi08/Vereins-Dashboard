@@ -670,6 +670,9 @@ describe('InvoiceDetailView', () => {
       await wrapper.find('[data-testid="remove-from-sepa"]').trigger('click');
       await flushPromises();
       expect(confirmAction).toHaveBeenCalledTimes(1);
+      expect(confirmAction.mock.calls[0][0].message).toBe(
+        'Only remove this invoice if its debit was not collected (file not uploaded, rejected, or the debit was returned). Otherwise it will be collected again with the next file.',
+      );
       expect(calls()).toContain('DELETE /api/direct-debit/invoice/1');
       expect(wrapper.find('[data-testid="sepa-note"]').exists()).toBe(false);
     });

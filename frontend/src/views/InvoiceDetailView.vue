@@ -171,7 +171,8 @@ const sepaAmountDiffers = computed(() => {
 async function removeFromSepa() {
   if (!invoice.value) return;
   const confirmed = await confirmAction({
-    message: `Remove invoice ${invoice.value.number} from its SEPA file? It becomes open for direct debit again.`,
+    message:
+      'Only remove this invoice if its debit was not collected (file not uploaded, rejected, or the debit was returned). Otherwise it will be collected again with the next file.',
     header: 'Remove from SEPA file',
     acceptLabel: 'Remove',
     danger: true,

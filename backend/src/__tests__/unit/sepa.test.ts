@@ -32,6 +32,22 @@ describe('IBAN, creditor id and BIC', () => {
     expect(isValidIban('DE88370400440532013000')).toBe(false);
   });
 
+  it.each(['DE89-3704-0044-0532-0130-00', 'DE89.370400440532013000', 'DE89_370400440532013000'])(
+    'rejects the IBAN %s with separators other than spaces',
+    (iban) => {
+      expect(isValidIban(iban)).toBe(false);
+    },
+  );
+
+  it.each([
+    ['zero-width space', '\u200B'],
+    ['soft hyphen', '\u00AD'],
+  ])('strips an invisible %s from a pasted IBAN', (_name, junk) => {
+    const pasted = `DE89 3704 0044 0532 0130 00${junk}`;
+    expect(normalizeIban(pasted)).toBe('DE89370400440532013000');
+    expect(isValidIban(pasted)).toBe(true);
+  });
+
   it('validates creditor ids', () => {
     expect(isValidCreditorId('DE98ZZZ09999999999')).toBe(true);
     expect(isValidCreditorId('DE97ZZZ09999999999')).toBe(false);
@@ -63,6 +79,8 @@ describe('normalizeBankDetails', () => {
     });
   });
 });
+
+const MANDATE_SLASHES = 'Mandate reference must not start with / or contain //';
 
 describe('validateBankDetails', () => {
   const EMPTY: BankDetails = {
@@ -96,6 +114,8 @@ describe('validateBankDetails', () => {
   it.each([
     [{ bic: 'XX' }, 'BIC is invalid'],
     [{ mandateReference: 'MV_007' }, 'Mandate reference contains characters SEPA does not allow'],
+    [{ mandateReference: '/MV-007' }, MANDATE_SLASHES],
+    [{ mandateReference: 'MV//007' }, MANDATE_SLASHES],
     [{ mandateReference: 'a'.repeat(36) }, 'Mandate reference must be at most 35 characters'],
     [{ accountHolder: 'a'.repeat(71) }, 'Account holder must be at most 70 characters'],
     [{ mandateSignatureDate: '2026-02-30' }, 'Mandate signature date is invalid'],

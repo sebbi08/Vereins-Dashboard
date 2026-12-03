@@ -145,6 +145,8 @@ async function download() {
     await Promise.all([loadOpen(), loadExports()]);
   } catch {
     notify.error('Network error');
+    // the export may have been committed before the connection broke
+    await Promise.all([loadOpen(), loadExports()]);
   } finally {
     downloading.value = false;
   }
@@ -152,7 +154,8 @@ async function download() {
 
 async function undo(entry: DirectDebitExportDto) {
   const confirmed = await confirmAction({
-    message: `Undo the SEPA file with ${invoicesText(entry.invoices.length)}? The invoices become open again.`,
+    message:
+      'Only undo this file if it was not uploaded or the bank rejected it. Otherwise its invoices will be collected again with the next file.',
     header: 'Undo SEPA file',
     acceptLabel: 'Undo',
     danger: true,
@@ -196,7 +199,7 @@ async function undo(entry: DirectDebitExportDto) {
     <div v-else class="stack gap-lg">
       <Message v-if="!creditorComplete" severity="warn" data-testid="creditor-missing">
         Set up the club's direct debit details first.
-        <router-link to="/invoice/settings">Open settings</router-link>
+        <router-link to="/invoice/settings?tab=direct-debit">Open settings</router-link>
       </Message>
 
       <section class="stack gap-sm">

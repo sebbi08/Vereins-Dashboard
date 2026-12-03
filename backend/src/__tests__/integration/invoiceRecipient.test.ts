@@ -91,6 +91,15 @@ describe('PATCH /api/invoice-recipient/:id bank details', () => {
     expect(stored.city).toBe('Ulm');
   });
 
+  it('rejects an IBAN with dashes', async () => {
+    const recipient = await createRecipient();
+    const res = await request
+      .patch(`/api/invoice-recipient/${recipient.id}`)
+      .send({ bankDetails: { iban: 'DE89-3704-0044-0532-0130-00' } });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: 'IBAN is invalid' });
+  });
+
   it('rejects a signature date in the future', async () => {
     const recipient = await createRecipient();
     const res = await request

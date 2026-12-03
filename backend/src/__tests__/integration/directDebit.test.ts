@@ -185,6 +185,51 @@ describe('GET /api/direct-debit/open', () => {
     expect(await openIds()).toEqual([open.id]);
   });
 
+  it('decides by the active revision, not by an older replaced one', async () => {
+    const template = await seedTemplate();
+    const addRevision = (
+      invoiceId: number,
+      revisionNumber: number,
+      status: string,
+      directDebit: boolean,
+    ) =>
+      prisma.invoiceRevision.create({
+        data: {
+          invoiceId,
+          revisionNumber,
+          status,
+          salutation: '',
+          name: 'Anna Müller',
+          street: 'Weg 1',
+          city: 'Ulm',
+          invoiceDate: new Date('2026-11-01T00:00:00.000Z'),
+          title: 'Raummiete Dezember',
+          positions: JSON.stringify([{ text: 'Miete', priceInCents: 10000 }]),
+          vat: 19,
+          directDebit,
+          email: '',
+          emailSalutation: '',
+          templateId: template.id,
+          pdfStatus: 'OK',
+        },
+      });
+    // seedInvoice creates revision 1 (AKTIV); mark it replaced and add the new active one
+    const switchedOff = await seedInvoice({ directDebit: true });
+    await prisma.invoiceRevision.updateMany({
+      where: { invoiceId: switchedOff.id },
+      data: { status: 'ERSETZT' },
+    });
+    await addRevision(switchedOff.id, 2, 'AKTIV', false);
+    const switchedOn = await seedInvoice({ directDebit: false });
+    await prisma.invoiceRevision.updateMany({
+      where: { invoiceId: switchedOn.id },
+      data: { status: 'ERSETZT' },
+    });
+    await addRevision(switchedOn.id, 2, 'AKTIV', true);
+
+    expect(await openIds()).toEqual([switchedOn.id]);
+  });
+
   it('leaves out invoices without a positive amount', async () => {
     const open = await seedInvoice();
     await seedInvoice({ netCents: 0 });

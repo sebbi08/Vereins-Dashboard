@@ -6,14 +6,16 @@ export const MAX_SEPA_PURPOSE_LENGTH = 140;
 export const MAX_MANDATE_REFERENCE_LENGTH = 35;
 
 const MANDATE_REFERENCE_PATTERN = /^[A-Za-z0-9+?/\-:().,' ]+$/;
+const IBAN_PATTERN = /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/;
 const BIC_PATTERN = /^[A-Z0-9]{8}([A-Z0-9]{3})?$/;
 
 export function normalizeIban(value: string): string {
-  return value.replace(/\s+/g, '').toUpperCase();
+  return value.replace(/[\s\p{Cf}]+/gu, '').toUpperCase();
 }
 
 export function isValidIban(value: string): boolean {
-  return SEPA.validateIBAN(normalizeIban(value));
+  const iban = normalizeIban(value);
+  return IBAN_PATTERN.test(iban) && SEPA.validateIBAN(iban);
 }
 
 export function isValidCreditorId(value: string): boolean {
@@ -93,6 +95,9 @@ export function validateBankDetails(
     }
     if (!MANDATE_REFERENCE_PATTERN.test(d.mandateReference)) {
       return 'Mandate reference contains characters SEPA does not allow';
+    }
+    if (d.mandateReference.startsWith('/') || d.mandateReference.includes('//')) {
+      return 'Mandate reference must not start with / or contain //';
     }
   }
   if (d.mandateSignatureDate) {
