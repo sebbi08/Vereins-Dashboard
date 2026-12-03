@@ -428,6 +428,32 @@ export function parseCreditor(raw: unknown): Parsed<DirectDebitCreditor> {
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+export interface DirectDebitExportBody {
+  invoiceIds: number[];
+  /** YYYY-MM-DD */
+  collectionDate: string;
+}
+
+/** POST /api/direct-debit/export: distinct invoice ids and a real calendar day. */
+export function parseDirectDebitExportBody(raw: unknown): Parsed<DirectDebitExportBody> {
+  return attempt(() => {
+    if (!isRecord(raw) || !Array.isArray(raw.invoiceIds)) throw new BodyError(INVALID_BODY);
+    const invoiceIds = raw.invoiceIds.map((id: unknown) => {
+      if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) {
+        throw new BodyError(INVALID_BODY);
+      }
+      return id;
+    });
+    if (new Set(invoiceIds).size !== invoiceIds.length) throw new BodyError(INVALID_BODY);
+    const collectionDate = text(raw, 'collectionDate');
+    if (!ISO_DAY.test(collectionDate) || !parseCalendarDay(collectionDate)) {
+      throw new BodyError(INVALID_BODY);
+    }
+    if (invoiceIds.length === 0) throw new BodyError('Select at least one invoice');
+    return { invoiceIds, collectionDate };
+  });
+}
+
 /** One incoming booking as the browser read it from the file. */
 function booking(item: unknown): Booking {
   if (!isRecord(item)) throw new BodyError(INVALID_BODY);

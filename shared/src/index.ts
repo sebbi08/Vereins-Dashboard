@@ -60,6 +60,47 @@ export interface DirectDebitCreditor {
   creditorId: string;
 }
 
+/** An invoice that can go into the next SEPA direct debit file. */
+export interface DirectDebitOpenItem {
+  invoiceId: number;
+  invoiceNumber: string;
+  title: string;
+  /** YYYY-MM-DD */
+  invoiceDate: string;
+  /** Gross of the active revision */
+  amountCents: number;
+  recipient: InvoiceRecipientDto;
+  bankDetailsComplete: boolean;
+}
+
+/** One downloaded SEPA direct debit file. */
+export interface DirectDebitExportDto {
+  id: number;
+  messageId: string;
+  /** YYYY-MM-DD */
+  collectionDate: string;
+  createdAt: string;
+  totalCents: number;
+  invoices: {
+    invoiceId: number;
+    invoiceNumber: string;
+    recipientName: string;
+    /** The amount written to the file */
+    amountCents: number;
+    paid: boolean;
+  }[];
+}
+
+/** The SEPA file an invoice is in, as shown on the invoice. */
+export interface InvoiceDirectDebitExport {
+  id: number;
+  /** YYYY-MM-DD */
+  collectionDate: string;
+  createdAt: string;
+  /** The amount written to the file; may differ from a later revision */
+  amountCents: number;
+}
+
 export interface InvoiceListItem {
   id: number;
   number: string;
@@ -100,6 +141,8 @@ export interface InvoiceDto {
   createdAt: string;
   activeRevision: InvoiceRevisionDto | null;
   revisions: InvoiceRevisionDto[];
+  /** The SEPA direct debit file the invoice is in, if any */
+  directDebitExport: InvoiceDirectDebitExport | null;
 }
 
 export interface InvoiceDraftDto {

@@ -19,5 +19,5 @@ export async function readCreditor(
       // unreadable JSON: treat as not configured
     }
   }
-  return EMPTY_CREDITOR;
+  return { ...EMPTY_CREDITOR };
 }

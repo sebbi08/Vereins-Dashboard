@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { directDebitRouter } from './directDebit.js';
 import { donationReceiptRouter } from './donationReceipt.js';
 import { donorRouter } from './donor.js';
 import { emailSettingsRouter } from './emailSettings.js';
@@ -12,6 +13,7 @@ import { templatesRouter } from './templates.js';
 
 export const router = Router();
 
+router.use('/direct-debit', directDebitRouter);
 router.use('/donation-receipt', donationReceiptRouter);
 router.use('/invoice', invoiceRouter);
 router.use('/invoice-draft', invoiceDraftRouter);

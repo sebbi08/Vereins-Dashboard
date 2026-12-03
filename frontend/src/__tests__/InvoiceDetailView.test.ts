@@ -76,6 +76,7 @@ function makeInvoice(overrides: Partial<InvoiceDto> = {}): InvoiceDto {
     createdAt: '2026-10-05T10:00:00.000Z',
     activeRevision: null,
     revisions: [revision({})],
+    directDebitExport: null,
     ...overrides,
   };
 }

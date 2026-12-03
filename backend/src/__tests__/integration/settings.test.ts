@@ -4,6 +4,7 @@ import { DEFAULT_BOOKING_IMPORT_SETTINGS } from '../../../../shared/src/invoiceP
 import { createApp } from '../../app';
 import { initializeApp } from '../../init';
 import { prisma } from '../../prismaClient';
+import { readCreditor } from '../../services/directDebitSettings';
 import { useCleanDatabase } from './helpers';
 
 let request: ReturnType<typeof supertest>;
@@ -174,5 +175,11 @@ describe('/api/settings/direct-debit', () => {
     await prisma.systemSetting.create({ data: { key: 'directDebitCreditor', value: '{oops' } });
     const res = await request.get('/api/settings/direct-debit');
     expect(res.body).toEqual(empty);
+  });
+
+  it('hands out a fresh empty value each time', async () => {
+    const first = await readCreditor(prisma);
+    first.name = 'changed';
+    expect(await readCreditor(prisma)).toEqual(empty);
   });
 });

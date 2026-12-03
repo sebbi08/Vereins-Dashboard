@@ -3,6 +3,7 @@ import type { InvoiceInputs, InvoiceLineItem, InvoiceListItem, PdfStatus } from 
 import type { Prisma } from '../../prisma/generated/client.js';
 import { prisma } from '../prismaClient.js';
 import { fileStem, sendDocumentBatch, sendPdf } from '../services/documentDownloads.js';
+import { invoiceDirectDebitExport } from '../services/directDebit.js';
 import { createRetryPdfHandler } from '../services/documentPdf.js';
 import { sendInvoiceEmail } from '../services/emailService.js';
 import { storedOrBuiltEmailText } from '../services/invoiceEmailText.js';
@@ -274,6 +275,7 @@ invoiceRouter.get('/:id', async (req, res) => {
     include: {
       recipient: true,
       revisions: { orderBy: { revisionNumber: 'desc' } },
+      directDebitExport: true,
     },
   });
 
@@ -301,6 +303,7 @@ invoiceRouter.get('/:id', async (req, res) => {
     createdAt: invoice.createdAt.toISOString(),
     activeRevision: activeRevision ? revisionToDto(activeRevision) : null,
     revisions: invoice.revisions.map(revisionToDto),
+    directDebitExport: invoiceDirectDebitExport(invoice),
   });
 });
 
