@@ -12,13 +12,16 @@ import {
   createInvoiceWithFirstRevision,
   RecipientError,
   saveRecipient,
+  BANK_DETAILS_REQUIRED,
+  validateInvoiceBankDetails,
   validateRequiredFields,
   type RecipientSelection,
 } from '../services/invoiceCreation.js';
 import { attemptInvoicePdfGeneration } from '../services/invoicePdf.js';
 import { buildInvoiceEmailText, storedOrBuiltEmailText } from '../services/invoiceEmailText.js';
 import { generateInvoicePreview } from '../services/invoicePreview.js';
-import { parseDraftBody } from '../services/requestParsing.js';
+import { bankDetailsComplete } from '../../../shared/src/sepa.js';
+import { parseDraftBody, todayAsCalendarDayString } from '../services/requestParsing.js';
 
 export const invoiceDraftRouter = Router();
 
@@ -179,9 +182,15 @@ invoiceDraftRouter.post('/', async (req, res) => {
     return;
   }
 
+  const bankError = validateInvoiceBankDetails(body.bankDetails, false, todayAsCalendarDayString());
+  if (bankError) {
+    res.status(400).json({ error: bankError });
+    return;
+  }
+
   const result = await prisma
     .$transaction(async (tx: Prisma.TransactionClient) => {
-      const recipientId = await saveRecipient(tx, body, body.inputs);
+      const recipientId = await saveRecipient(tx, body, body.inputs, body.bankDetails);
       const emailText = buildInvoiceEmailText(await tx.systemSetting.findMany(), body.inputs);
       return tx.invoiceDraft.create({
         data: { recipientId, ...contentToDraftData(body.inputs), ...emailText },
@@ -217,6 +226,12 @@ invoiceDraftRouter.put('/:id', async (req, res) => {
     return;
   }
 
+  const bankError = validateInvoiceBankDetails(body.bankDetails, false, todayAsCalendarDayString());
+  if (bankError) {
+    res.status(400).json({ error: bankError });
+    return;
+  }
+
   const existing = await prisma.invoiceDraft.findUnique({ where: { id } });
   if (!existing) {
     res.status(404).json({ error: 'Draft not found' });
@@ -225,7 +240,7 @@ invoiceDraftRouter.put('/:id', async (req, res) => {
 
   const result = await prisma
     .$transaction(async (tx: Prisma.TransactionClient) => {
-      const recipientId = await saveRecipient(tx, body, body.inputs);
+      const recipientId = await saveRecipient(tx, body, body.inputs, body.bankDetails);
       return tx.invoiceDraft.update({
         where: { id },
         data: { recipientId, ...contentToDraftData(body.inputs), ...(body.emailText ?? {}) },
@@ -292,6 +307,16 @@ invoiceDraftRouter.post('/:id/activate', async (req, res) => {
   if (validationError) {
     res.status(400).json({ error: validationError });
     return;
+  }
+
+  if (inputs.directDebit) {
+    const recipient = await prisma.invoiceRecipient.findUnique({
+      where: { id: draft.recipientId },
+    });
+    if (!recipient || !bankDetailsComplete(recipient)) {
+      res.status(400).json({ error: BANK_DETAILS_REQUIRED });
+      return;
+    }
   }
 
   const invoiceTemplate = await prisma.template.findFirst({

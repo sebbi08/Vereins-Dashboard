@@ -1,5 +1,6 @@
 import type { BankDetails, InvoiceContent, InvoiceEmailText, InvoiceLineItem } from 'shared';
 import { calculateInvoiceTotals } from '../../../shared/src/invoiceTotals.js';
+import { validateBankDetails } from '../../../shared/src/sepa.js';
 import type { Prisma } from '../../prisma/generated/client.js';
 import { buildInvoiceEmailText } from './invoiceEmailText.js';
 import { generateInvoiceNumber } from './invoiceNumber.js';
@@ -41,6 +42,26 @@ export function validateRequiredFields(inputs: InvoiceContent): string | null {
   return null;
 }
 
+export const BANK_DETAILS_REQUIRED = 'Bank details are required for direct debit';
+
+/**
+ * Format check of given bank details; with `required` (direct debit) they must also be present
+ * and complete. `today` is "YYYY-MM-DD".
+ */
+export function validateInvoiceBankDetails(
+  bankDetails: BankDetails | undefined,
+  required: boolean,
+  today: string,
+): string | null {
+  if (bankDetails) {
+    const formatError = validateBankDetails(bankDetails, false, today);
+    if (formatError) return formatError;
+  }
+  if (!required) return null;
+  if (!bankDetails) return BANK_DETAILS_REQUIRED;
+  return validateBankDetails(bankDetails, true, today);
+}
+
 export function calculateGross(positionsJson: string, vat: number): number {
   const lineItems: InvoiceLineItem[] = JSON.parse(positionsJson);
   return calculateInvoiceTotals(lineItems, vat).grossCents;
@@ -54,6 +75,7 @@ export async function saveRecipient(
   tx: Prisma.TransactionClient,
   selection: RecipientSelection,
   inputs: InvoiceContent,
+  bankDetails?: BankDetails,
 ): Promise<number> {
   if (selection.recipientId) {
     const existing = await tx.invoiceRecipient.findUnique({
@@ -71,6 +93,7 @@ export async function saveRecipient(
         city: inputs.city,
         email: inputs.email || null,
         salutation: inputs.salutation || null,
+        ...(bankDetails && bankDetailsToColumns(bankDetails)),
       },
     });
     return selection.recipientId;
@@ -87,6 +110,7 @@ export async function saveRecipient(
       city: selection.recipientData.city,
       email: selection.recipientData.email || null,
       salutation: selection.recipientData.salutation || null,
+      ...(bankDetails && bankDetailsToColumns(bankDetails)),
     },
   });
   return created.id;

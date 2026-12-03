@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../prismaClient.js';
 import { bankDetailsToColumns } from '../services/invoiceCreation.js';
-import { parseRecipientPatch, todayAsCalendarDay } from '../services/requestParsing.js';
+import { parseRecipientPatch, todayAsCalendarDayString } from '../services/requestParsing.js';
 
 export const invoiceRecipientRouter = Router();
 
@@ -25,7 +25,7 @@ invoiceRecipientRouter.patch('/:id', async (req, res) => {
     return;
   }
 
-  const parsed = parseRecipientPatch(req.body, todayAsCalendarDay().toISOString().slice(0, 10));
+  const parsed = parseRecipientPatch(req.body, todayAsCalendarDayString());
   if ('error' in parsed) {
     res.status(400).json({ error: parsed.error });
     return;

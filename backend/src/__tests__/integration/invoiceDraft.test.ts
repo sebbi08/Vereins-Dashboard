@@ -424,3 +424,64 @@ describe('POST /api/invoice-draft/:id/activate', () => {
     expect((await request.post('/api/invoice-draft/abc/activate')).status).toBe(400);
   });
 });
+
+const completeBank = {
+  accountHolder: 'Max Mustermann',
+  iban: 'DE89370400440532013000',
+  bic: '',
+  mandateReference: 'MV-UL-007',
+  mandateSignatureDate: '2024-03-01',
+};
+
+describe('bank details on drafts', () => {
+  const recipientData = { name: 'Draft Firma', street: 'Draftweg 1', city: 'Draftstadt' };
+
+  it('saves a draft with incomplete bank details', async () => {
+    const res = await request.post('/api/invoice-draft').send({
+      recipientData,
+      inputs: { ...completeInputs, directDebit: true },
+      bankDetails: { iban: 'DE89 3704 0044 0532 0130 00' },
+    });
+    expect(res.status).toBe(201);
+    const draft = await prisma.invoiceDraft.findUniqueOrThrow({
+      where: { id: res.body.draftId },
+      include: { recipient: true },
+    });
+    expect(draft.recipient.iban).toBe('DE89370400440532013000');
+    expect(draft.recipient.mandateReference).toBeNull();
+  });
+
+  it('rejects a draft with an invalid IBAN', async () => {
+    const res = await request.post('/api/invoice-draft').send({
+      recipientData,
+      inputs: completeInputs,
+      bankDetails: { iban: 'DE00' },
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('IBAN is invalid');
+  });
+
+  it('refuses to activate a direct debit draft without complete bank details', async () => {
+    await seedTemplate();
+    const res = await request.post('/api/invoice-draft').send({
+      recipientData,
+      inputs: { ...completeInputs, directDebit: true },
+      bankDetails: { iban: 'DE89370400440532013000' },
+    });
+    const activate = await request.post(`/api/invoice-draft/${res.body.draftId}/activate`);
+    expect(activate.status).toBe(400);
+    expect(activate.body.error).toBe('Bank details are required for direct debit');
+    expect(await prisma.invoice.count()).toBe(0);
+  });
+
+  it('activates a direct debit draft once the recipient has complete bank details', async () => {
+    await seedTemplate();
+    const res = await request.post('/api/invoice-draft').send({
+      recipientData,
+      inputs: { ...completeInputs, directDebit: true },
+      bankDetails: completeBank,
+    });
+    const activate = await request.post(`/api/invoice-draft/${res.body.draftId}/activate`);
+    expect(activate.status).toBe(201);
+  });
+});

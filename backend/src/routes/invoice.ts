@@ -8,10 +8,12 @@ import { sendInvoiceEmail } from '../services/emailService.js';
 import { storedOrBuiltEmailText } from '../services/invoiceEmailText.js';
 import { createRevisionLock } from '../services/revisionLock.js';
 import {
+  bankDetailsToColumns,
   calculateGross,
   createInvoiceWithFirstRevision,
   RecipientError,
   saveRecipient,
+  validateInvoiceBankDetails,
   validateRequiredFields,
 } from '../services/invoiceCreation.js';
 import { attemptInvoicePdfGeneration } from '../services/invoicePdf.js';
@@ -21,6 +23,7 @@ import {
   parseInvoiceRevisionBody,
   parsePaidBody,
   todayAsCalendarDay,
+  todayAsCalendarDayString,
 } from '../services/requestParsing.js';
 
 export const invoiceRouter = Router();
@@ -316,6 +319,16 @@ invoiceRouter.post('/', async (req, res) => {
     return;
   }
 
+  const bankError = validateInvoiceBankDetails(
+    body.bankDetails,
+    body.inputs.directDebit,
+    todayAsCalendarDayString(),
+  );
+  if (bankError) {
+    res.status(400).json({ error: bankError });
+    return;
+  }
+
   const invoiceTemplate = await prisma.template.findFirst({
     where: { type: 'RECHNUNG', active: true },
   });
@@ -328,7 +341,7 @@ invoiceRouter.post('/', async (req, res) => {
 
   const result = await prisma
     .$transaction(async (tx: Prisma.TransactionClient) => {
-      const recipientId = await saveRecipient(tx, body, body.inputs);
+      const recipientId = await saveRecipient(tx, body, body.inputs, body.bankDetails);
       const { invoice, revision } = await createInvoiceWithFirstRevision(tx, {
         recipientId,
         inputs: body.inputs,
@@ -396,6 +409,16 @@ invoiceRouter.post('/:id/revision', async (req, res) => {
     return;
   }
 
+  const bankError = validateInvoiceBankDetails(
+    body.bankDetails,
+    body.inputs.directDebit,
+    todayAsCalendarDayString(),
+  );
+  if (bankError) {
+    res.status(400).json({ error: bankError });
+    return;
+  }
+
   const invoiceTemplate = await prisma.template.findFirst({
     where: { type: 'RECHNUNG', active: true },
   });
@@ -426,6 +449,7 @@ invoiceRouter.post('/:id/revision', async (req, res) => {
         city: body.inputs.city,
         email: body.inputs.email || null,
         salutation: body.inputs.salutation || null,
+        ...(body.bankDetails && bankDetailsToColumns(body.bankDetails)),
       },
     });
 

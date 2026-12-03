@@ -272,6 +272,103 @@ describe('POST /api/invoice', () => {
   });
 });
 
+const completeBank = {
+  accountHolder: 'Max Mustermann',
+  iban: 'de89 3704 0044 0532 0130 00',
+  bic: '',
+  mandateReference: 'MV-UL-007',
+  mandateSignatureDate: '2024-03-01',
+};
+const directDebitInputs = { ...gInputs, directDebit: true };
+const newRecipient = { name: 'Test Firma', street: 'Teststraße 1', city: 'Teststadt' };
+
+describe('bank details on POST /api/invoice', () => {
+  it('requires bank details for a direct debit invoice', async () => {
+    await seedTemplate();
+    const res = await request
+      .post('/api/invoice')
+      .send({ recipientData: newRecipient, inputs: directDebitInputs });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Bank details are required for direct debit');
+    expect(await prisma.invoice.count()).toBe(0);
+  });
+
+  it('requires complete bank details', async () => {
+    await seedTemplate();
+    const res = await request.post('/api/invoice').send({
+      recipientData: newRecipient,
+      inputs: directDebitInputs,
+      bankDetails: { ...completeBank, mandateReference: '' },
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Mandate reference is required');
+  });
+
+  it('stores bank details on the recipient when creating', async () => {
+    await seedTemplate();
+    const res = await request.post('/api/invoice').send({
+      recipientData: newRecipient,
+      inputs: directDebitInputs,
+      bankDetails: completeBank,
+    });
+    expect(res.status).toBe(201);
+    const recipient = await prisma.invoiceRecipient.findUniqueOrThrow({
+      where: { id: res.body.recipient.id },
+    });
+    expect(recipient).toMatchObject({
+      accountHolder: 'Max Mustermann',
+      iban: 'DE89370400440532013000',
+      bic: null,
+      mandateReference: 'MV-UL-007',
+      mandateSignatureDate: '2024-03-01',
+    });
+  });
+
+  it('creates bank-transfer invoices without bank details', async () => {
+    await seedTemplate();
+    const res = await request
+      .post('/api/invoice')
+      .send({ recipientData: newRecipient, inputs: gInputs });
+    expect(res.status).toBe(201);
+  });
+
+  it('rejects badly formatted bank details even for a bank transfer', async () => {
+    await seedTemplate();
+    const res = await request.post('/api/invoice').send({
+      recipientData: newRecipient,
+      inputs: gInputs,
+      bankDetails: { ...completeBank, iban: 'DE00' },
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('IBAN is invalid');
+  });
+});
+
+describe('bank details on POST /api/invoice/:id/revision', () => {
+  it('updates bank details in place on a revision', async () => {
+    const { recipient, invoice } = await seedRecipientAndInvoice();
+    const res = await request.post(`/api/invoice/${invoice.id}/revision`).send({
+      inputs: directDebitInputs,
+      bankDetails: { ...completeBank, iban: 'DE02120300000000202051' },
+    });
+    expect(res.status).toBe(201);
+    expect(await prisma.invoiceRecipient.count()).toBe(1);
+    const updated = await prisma.invoiceRecipient.findUniqueOrThrow({
+      where: { id: recipient.id },
+    });
+    expect(updated.iban).toBe('DE02120300000000202051');
+  });
+
+  it('requires bank details for a direct debit revision', async () => {
+    const { invoice } = await seedRecipientAndInvoice();
+    const res = await request
+      .post(`/api/invoice/${invoice.id}/revision`)
+      .send({ inputs: directDebitInputs });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Bank details are required for direct debit');
+  });
+});
+
 describe('PATCH /api/invoice/:id/cancel', () => {
   it('sets invoice status to STORNIERT', async () => {
     const { invoice } = await seedRecipientAndInvoice();

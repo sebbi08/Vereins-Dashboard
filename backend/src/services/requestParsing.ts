@@ -154,9 +154,16 @@ function invoiceDate(inputs: Record<string, unknown>, today: Date): Date {
   return date;
 }
 
+/** The optional top-level `bankDetails` of a body, normalized; format checks are the route's. */
+function optionalBankDetails(body: Record<string, unknown>): { bankDetails?: BankDetails } {
+  if (body.bankDetails === undefined) return {};
+  return { bankDetails: normalizeBankDetails(parseBankDetails(body.bankDetails)) };
+}
+
 export interface InvoiceCreateBody extends RecipientSelection {
   inputs: InvoiceContent;
   invoiceDate: Date;
+  bankDetails?: BankDetails;
 }
 
 /** POST /api/invoice. A missing invoice date means today (UTC midnight of the server's day). */
@@ -164,7 +171,12 @@ export function parseInvoiceCreateBody(raw: unknown, today: Date): Parsed<Invoic
   return attempt(() => {
     if (!isRecord(raw) || !isRecord(raw.inputs)) throw new BodyError(INVALID_BODY);
     const inputs = invoiceContent(raw.inputs, true);
-    return { ...recipientSelection(raw), inputs, invoiceDate: invoiceDate(raw.inputs, today) };
+    return {
+      ...recipientSelection(raw),
+      inputs,
+      invoiceDate: invoiceDate(raw.inputs, today),
+      ...optionalBankDetails(raw),
+    };
   });
 }
 
@@ -172,12 +184,13 @@ export function parseInvoiceCreateBody(raw: unknown, today: Date): Parsed<Invoic
 export function parseInvoiceRevisionBody(
   raw: unknown,
   today: Date,
-): Parsed<{ inputs: InvoiceContent; invoiceDate: Date }> {
+): Parsed<{ inputs: InvoiceContent; invoiceDate: Date; bankDetails?: BankDetails }> {
   return attempt(() => {
     if (!isRecord(raw) || !isRecord(raw.inputs)) throw new BodyError(INVALID_BODY);
     return {
       inputs: invoiceContent(raw.inputs, true),
       invoiceDate: invoiceDate(raw.inputs, today),
+      ...optionalBankDetails(raw),
     };
   });
 }
@@ -185,6 +198,11 @@ export function parseInvoiceRevisionBody(
 /** Today's calendar day on the server, as UTC midnight (the convention for stored dates). */
 export function todayAsCalendarDay(now = new Date()): Date {
   return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+}
+
+/** Today's calendar day on the server as "YYYY-MM-DD". */
+export function todayAsCalendarDayString(now = new Date()): string {
+  return todayAsCalendarDay(now).toISOString().slice(0, 10);
 }
 
 /** Subject and text of an invoice email as edited by the user. */
@@ -219,14 +237,22 @@ export function parseEmailTextValues(raw: unknown): Parsed<EmailTextValues> {
 }
 
 /** POST/PUT /api/invoice-draft: only the name is required; an edited email text is optional. */
-export function parseDraftBody(
-  raw: unknown,
-): Parsed<RecipientSelection & { inputs: InvoiceContent; emailText?: InvoiceEmailText }> {
+export function parseDraftBody(raw: unknown): Parsed<
+  RecipientSelection & {
+    inputs: InvoiceContent;
+    emailText?: InvoiceEmailText;
+    bankDetails?: BankDetails;
+  }
+> {
   return attempt(() => {
     if (!isRecord(raw) || !isRecord(raw.inputs)) throw new BodyError(INVALID_BODY);
     const name = raw.inputs.name;
     if (typeof name !== 'string' || !name.trim()) throw new BodyError('Name is required');
-    const body = { ...recipientSelection(raw), inputs: invoiceContent(raw.inputs, false) };
+    const body = {
+      ...recipientSelection(raw),
+      inputs: invoiceContent(raw.inputs, false),
+      ...optionalBankDetails(raw),
+    };
     if (raw.emailText === undefined) return body;
     const emailText = parseEmailText(raw.emailText);
     if ('error' in emailText) throw new BodyError(emailText.error);
@@ -453,8 +479,8 @@ export function parseRecipientPatch(raw: unknown, today: string): Parsed<Recipie
     ['email', 'salutation'] as const,
   );
   if ('error' in fields) return fields;
-  const record = raw as Record<string, unknown>;
-  if (record.bankDetails === undefined) return fields;
+  if (!isRecord(raw) || raw.bankDetails === undefined) return fields;
+  const record = raw;
   return attempt(() => {
     const bankDetails = normalizeBankDetails(parseBankDetails(record.bankDetails));
     const error = validateBankDetails(bankDetails, false, today);
