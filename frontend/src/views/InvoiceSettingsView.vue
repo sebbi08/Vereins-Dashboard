@@ -16,6 +16,7 @@ import Textarea from 'primevue/textarea';
 import ToggleSwitch from 'primevue/toggleswitch';
 import {
   bankDetailsComplete,
+  type DirectDebitCreditor,
   type EmailSettings,
   type InvoiceRecipientDto,
   type TemplateDto,
@@ -210,7 +211,45 @@ function onRecipientSaved(updated: InvoiceRecipientDto) {
   notify.success('Recipient saved');
 }
 
+// ── Direct debit ─────────────────────────────
+const creditor = ref<DirectDebitCreditor>({ name: '', iban: '', bic: '', creditorId: '' });
+const creditorLoaded = ref(false);
+const creditorSaving = ref(false);
+
+async function loadCreditor() {
+  try {
+    const res = await requestJson('/api/settings/direct-debit');
+    if (!res.ok) throw new Error('load failed');
+    creditor.value = structuredClone(res.body) as unknown as DirectDebitCreditor;
+    creditorLoaded.value = true;
+  } catch {
+    notify.error('Error loading direct debit settings');
+  }
+}
+
+async function saveCreditor() {
+  if (!creditorLoaded.value) return;
+  creditorSaving.value = true;
+  try {
+    const res = await requestJson('/api/settings/direct-debit', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(creditor.value),
+    });
+    if (!res.ok) {
+      notify.error(errorMessage(res));
+      return;
+    }
+    notify.success('Direct debit settings saved');
+  } catch {
+    notify.error('Network error');
+  } finally {
+    creditorSaving.value = false;
+  }
+}
+
 onMounted(() => {
+  void loadCreditor();
   void loadTemplate();
   void loadEmailSettings();
   void loadEnvMode();
@@ -237,6 +276,7 @@ onMounted(() => {
         <Tab value="template">Template &amp; preview</Tab>
         <Tab value="email">Email</Tab>
         <Tab value="recipients">Recipients</Tab>
+        <Tab value="direct-debit">Direct debit</Tab>
       </TabList>
       <TabPanels>
         <TabPanel value="template">
@@ -444,6 +484,43 @@ onMounted(() => {
               </template>
             </Column>
           </DataTable>
+        </TabPanel>
+
+        <TabPanel value="direct-debit">
+          <div class="stack">
+            <h3 class="section-title">Direct debit</h3>
+            <small class="muted">
+              The club's account and creditor ID are written to every SEPA direct debit file.
+            </small>
+            <div class="grid-2">
+              <div class="field">
+                <label for="dd-name">Club name (account holder)</label>
+                <InputText id="dd-name" v-model="creditor.name" fluid />
+              </div>
+              <div class="field">
+                <label for="dd-iban">Club IBAN</label>
+                <InputText id="dd-iban" v-model="creditor.iban" fluid />
+              </div>
+              <div class="field">
+                <label for="dd-bic">BIC <span class="muted">(optional)</span></label>
+                <InputText id="dd-bic" v-model="creditor.bic" fluid />
+              </div>
+              <div class="field">
+                <label for="dd-creditor-id">Creditor ID (Gläubiger-ID)</label>
+                <InputText id="dd-creditor-id" v-model="creditor.creditorId" fluid />
+              </div>
+            </div>
+            <div class="row gap-sm">
+              <Button
+                label="Save Direct Debit Settings"
+                icon="pi pi-check"
+                :loading="creditorSaving"
+                :disabled="!creditorLoaded"
+                data-testid="save-direct-debit"
+                @click="saveCreditor"
+              />
+            </div>
+          </div>
         </TabPanel>
       </TabPanels>
     </Tabs>

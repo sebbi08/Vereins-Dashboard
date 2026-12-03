@@ -74,6 +74,13 @@ const emailSettings: EmailSettings = {
   emailTestAddress: 'test@example.org',
 };
 
+const creditor = {
+  name: 'Musikverein Test e.V.',
+  iban: 'DE89370400440532013000',
+  bic: '',
+  creditorId: 'DE98ZZZ09999999999',
+};
+
 type Reply = { status: number; body?: unknown };
 let replies: Record<string, Reply>;
 
@@ -107,6 +114,7 @@ beforeEach(() => {
     'GET /api/email-settings': { status: 200, body: emailSettings },
     'GET /api/email-settings/mode': { status: 200, body: { mode: 'development' } },
     'GET /api/invoice-recipient?all=true': { status: 200, body: recipients },
+    'GET /api/settings/direct-debit': { status: 200, body: creditor },
   };
   fetchMock.mockClear();
   confirmAction.mockReset().mockResolvedValue(true);
@@ -384,6 +392,44 @@ describe('InvoiceSettingsView', () => {
         'This recipient has invoices and cannot be deleted',
       );
       expect(wrapper.findAll('.recipient-row')).toHaveLength(2);
+    });
+  });
+
+  describe('direct debit settings', () => {
+    function input(wrapper: VueWrapper, id: string) {
+      return wrapper.find(`#${id}`);
+    }
+
+    it('loads and saves the direct debit settings', async () => {
+      replies['PUT /api/settings/direct-debit'] = { status: 200, body: creditor };
+      const wrapper = await mountView();
+      expect((input(wrapper, 'dd-name').element as HTMLInputElement).value).toBe(creditor.name);
+      expect((input(wrapper, 'dd-iban').element as HTMLInputElement).value).toBe(creditor.iban);
+      expect((input(wrapper, 'dd-creditor-id').element as HTMLInputElement).value).toBe(
+        creditor.creditorId,
+      );
+
+      await input(wrapper, 'dd-bic').setValue('COBADEFFXXX');
+      await wrapper.find('[data-testid="save-direct-debit"]').trigger('click');
+      await flushPromises();
+
+      expect(bodyOf('PUT /api/settings/direct-debit')).toEqual({
+        ...creditor,
+        bic: 'COBADEFFXXX',
+      });
+      expect(notify.success).toHaveBeenCalledWith('Direct debit settings saved');
+    });
+
+    it('shows the server message when the settings are rejected', async () => {
+      replies['PUT /api/settings/direct-debit'] = {
+        status: 400,
+        body: { error: 'Club IBAN is invalid' },
+      };
+      const wrapper = await mountView();
+      await wrapper.find('[data-testid="save-direct-debit"]').trigger('click');
+      await flushPromises();
+      expect(notify.error).toHaveBeenCalledWith('Club IBAN is invalid');
+      expect(notify.success).not.toHaveBeenCalled();
     });
   });
 });

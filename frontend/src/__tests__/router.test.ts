@@ -24,4 +24,8 @@ describe('router', () => {
   it('opens the booking import, not an invoice called "payment-import"', () => {
     expect(router.resolve('/invoice/payment-import').name).toBe('invoice-payment-import');
   });
+
+  it('opens the direct debit page, not an invoice called "direct-debit"', () => {
+    expect(router.resolve('/invoice/direct-debit').name).toBe('invoice-direct-debit');
+  });
 });

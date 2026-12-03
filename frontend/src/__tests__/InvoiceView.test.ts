@@ -416,4 +416,10 @@ describe('InvoiceView', () => {
     await wrapper.find('[data-testid="import-bookings"]').trigger('click');
     expect(push).toHaveBeenCalledWith('/invoice/payment-import');
   });
+
+  it('leads to the direct debit page', async () => {
+    const wrapper = await mountView();
+    await wrapper.find('[data-testid="direct-debits"]').trigger('click');
+    expect(push).toHaveBeenCalledWith('/invoice/direct-debit');
+  });
 });

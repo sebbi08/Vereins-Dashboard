@@ -22,7 +22,7 @@ import { useActionRunner } from '../composables/useActionRunner';
 import { useConfirmAction } from '../composables/useConfirmAction';
 import { useNotify } from '../composables/useNotify';
 import { useUnsavedChangesGuard } from '../composables/useUnsavedChangesGuard';
-import { formatCents, formatDate, formatDateTime } from '../utils/format';
+import { formatCents, formatDate, formatDateTime, formatTimestampDate } from '../utils/format';
 import {
   documentStatusTag,
   emailStatusTag,
@@ -157,6 +157,33 @@ async function cancel() {
   );
   if (ok) {
     notify.success('Invoice cancelled');
+    await loadData();
+  }
+}
+
+/** The file keeps the amount of its time; a later revision may have a different gross. */
+const sepaAmountDiffers = computed(() => {
+  const inFile = invoice.value?.directDebitExport;
+  const active = invoice.value?.activeRevision;
+  return !!inFile && !!active && inFile.amountCents !== grossCents(active);
+});
+
+async function removeFromSepa() {
+  if (!invoice.value) return;
+  const confirmed = await confirmAction({
+    message: `Remove invoice ${invoice.value.number} from its SEPA file? It becomes open for direct debit again.`,
+    header: 'Remove from SEPA file',
+    acceptLabel: 'Remove',
+    danger: true,
+  });
+  if (!confirmed) return;
+  const ok = await run(
+    'sepa',
+    () => fetch(`/api/direct-debit/invoice/${id}`, { method: 'DELETE' }),
+    (body) => body.error || 'Error removing the invoice from the SEPA file',
+  );
+  if (ok) {
+    notify.success('Invoice removed from the SEPA file');
     await loadData();
   }
 }
@@ -364,6 +391,32 @@ function downloadPdf(rev: InvoiceRevisionDto) {
               <dd>{{ invoice.recipient.name }}</dd>
             </div>
           </dl>
+        </template>
+      </Card>
+
+      <Card v-if="invoice.directDebitExport" data-testid="sepa-note">
+        <template #content>
+          <div class="row row--between">
+            <div class="stack gap-xs">
+              <span>
+                In SEPA file of
+                {{ formatTimestampDate(invoice.directDebitExport.createdAt) }} (collection
+                {{ formatDate(invoice.directDebitExport.collectionDate) }})
+              </span>
+              <small v-if="sepaAmountDiffers" class="muted">
+                Amount in the file: {{ formatCents(invoice.directDebitExport.amountCents) }}
+              </small>
+            </div>
+            <Button
+              label="Remove from SEPA file"
+              icon="pi pi-times"
+              severity="secondary"
+              outlined
+              :loading="busy['sepa']"
+              data-testid="remove-from-sepa"
+              @click="removeFromSepa"
+            />
+          </div>
         </template>
       </Card>
 

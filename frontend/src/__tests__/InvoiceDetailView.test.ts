@@ -622,4 +622,65 @@ describe('InvoiceDetailView', () => {
     const paid = await mountView();
     expect(paid.find('[data-testid="mark-unpaid"]').exists()).toBe(true);
   });
+
+  describe('SEPA file', () => {
+    const inFile = (amountCents: number) =>
+      makeInvoice({
+        directDebitExport: {
+          id: 5,
+          collectionDate: '2026-12-05',
+          createdAt: '2026-12-02T10:00:00.000Z',
+          amountCents,
+        },
+      });
+
+    it('shows the SEPA file note and the amount in the file when it differs', async () => {
+      // 182813 net at 19 % = 217547 gross
+      replies['GET /api/invoice/1'] = {
+        status: 200,
+        body: { ...inFile(100000), activeRevision: revision({}) },
+      };
+      const wrapper = await mountView();
+      const note = wrapper.find('[data-testid="sepa-note"]').text();
+      expect(note).toContain('In SEPA file of 02.12.2026 (collection 05.12.2026)');
+      expect(note).toContain('Amount in the file: 1.000,00');
+    });
+
+    it('omits the amount when it equals the active revision', async () => {
+      replies['GET /api/invoice/1'] = {
+        status: 200,
+        body: { ...inFile(217547), activeRevision: revision({}) },
+      };
+      const wrapper = await mountView();
+      const note = wrapper.find('[data-testid="sepa-note"]').text();
+      expect(note).toContain('In SEPA file of');
+      expect(note).not.toContain('Amount in the file');
+    });
+
+    it('shows no note for an invoice outside a SEPA file', async () => {
+      const wrapper = await mountView();
+      expect(wrapper.find('[data-testid="sepa-note"]').exists()).toBe(false);
+    });
+
+    it('removes the invoice from its SEPA file after confirming', async () => {
+      replies['GET /api/invoice/1'] = { status: 200, body: inFile(217547) };
+      replies['DELETE /api/direct-debit/invoice/1'] = { status: 204 };
+      const wrapper = await mountView();
+      replies['GET /api/invoice/1'] = { status: 200, body: makeInvoice() };
+      await wrapper.find('[data-testid="remove-from-sepa"]').trigger('click');
+      await flushPromises();
+      expect(confirmAction).toHaveBeenCalledTimes(1);
+      expect(calls()).toContain('DELETE /api/direct-debit/invoice/1');
+      expect(wrapper.find('[data-testid="sepa-note"]').exists()).toBe(false);
+    });
+
+    it('keeps the invoice in the file when the confirmation is declined', async () => {
+      replies['GET /api/invoice/1'] = { status: 200, body: inFile(217547) };
+      confirmAction.mockResolvedValue(false);
+      const wrapper = await mountView();
+      await wrapper.find('[data-testid="remove-from-sepa"]').trigger('click');
+      await flushPromises();
+      expect(calls().some((c) => c.startsWith('DELETE'))).toBe(false);
+    });
+  });
 });

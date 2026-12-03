@@ -151,6 +151,14 @@ function onDraftRowClick(event: DataTableRowClickEvent<InvoiceDraftListItem>) {
           @click="router.push('/invoice/payment-import')"
         />
         <Button
+          label="Direct debits"
+          icon="pi pi-euro"
+          severity="secondary"
+          outlined
+          data-testid="direct-debits"
+          @click="router.push('/invoice/direct-debit')"
+        />
+        <Button
           label="Settings"
           icon="pi pi-cog"
           severity="secondary"

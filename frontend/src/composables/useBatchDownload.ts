@@ -1,4 +1,5 @@
 import { ref } from 'vue';
+import { fileNameFrom, saveBlob } from '../utils/download';
 import { useNotify } from './useNotify';
 
 export interface BatchDownloadOptions {
@@ -13,22 +14,6 @@ const REASONS: Record<string, string> = {
   PDF_NOT_READY: 'PDF not ready',
   NOT_FOUND: 'not found',
 };
-
-function fileNameFrom(disposition: string | null, fallback: string): string {
-  const match = disposition?.match(/filename="(.+)"/);
-  return match ? match[1] : fallback;
-}
-
-function saveBlob(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = fileName;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  URL.revokeObjectURL(url);
-}
 
 /** Downloads the PDFs of several documents as one ZIP. */
 export function useBatchDownload(options: BatchDownloadOptions) {

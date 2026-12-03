@@ -37,6 +37,11 @@ const router = createRouter({
       component: () => import('@/views/InvoicePaymentImportView.vue'),
     },
     {
+      path: '/invoice/direct-debit',
+      name: 'invoice-direct-debit',
+      component: () => import('@/views/DirectDebitView.vue'),
+    },
+    {
       path: '/invoice/draft/:draftId',
       name: 'invoice-draft',
       component: () => import('@/views/InvoiceFormView.vue'),
