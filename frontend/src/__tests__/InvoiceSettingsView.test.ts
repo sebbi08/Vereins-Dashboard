@@ -1,9 +1,9 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import DataTable from 'primevue/datatable';
 import type { EmailSettings, InvoiceRecipientDto, TemplateDto } from 'shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRouter } from 'vue-router';
+import RecipientEditDialog from '../components/RecipientEditDialog.vue';
 import TemplateCard from '../components/TemplateCard.vue';
 import { useAppStore } from '../stores/app';
 import InvoiceSettingsView from '../views/InvoiceSettingsView.vue';
@@ -265,68 +265,70 @@ describe('InvoiceSettingsView', () => {
     expect(wrapper.find('[data-testid="recipient-count"]').text()).toBe('1 of 2 recipients');
   });
 
-  it('saves an edited recipient', async () => {
-    replies['PATCH /api/invoice-recipient/2'] = {
-      status: 200,
-      body: { ...recipients[1], city: 'Bremen', email: null },
-    };
+  it('opens the edit dialog from a row click and the edit button', async () => {
     const wrapper = await mountView();
-    const table = wrapper
-      .findAllComponents(DataTable)
-      .find((c) => c.attributes('data-testid') === 'recipients-table')!;
+    const dialog = () => wrapper.findComponent(RecipientEditDialog);
+    expect(dialog().props('visible')).toBe(false);
 
-    table.vm.$emit('row-edit-save', {
-      originalEvent: new Event('click'),
-      data: recipients[1],
-      newData: { ...recipients[1], city: 'Bremen', email: '' },
-      index: 1,
-    });
+    await wrapper.findAll('.recipient-row')[1].trigger('click');
+    expect(dialog().props('visible')).toBe(true);
+    expect(dialog().props('recipient')).toEqual(recipients[1]);
+
+    dialog().vm.$emit('update:visible', false);
+    await flushPromises();
+    expect(dialog().props('visible')).toBe(false);
+
+    await wrapper.find('[data-testid="edit-recipient-1"]').trigger('click');
+    expect(dialog().props('visible')).toBe(true);
+    expect(dialog().props('recipient')).toEqual(recipients[0]);
+  });
+
+  it('replaces the row with the saved recipient', async () => {
+    const wrapper = await mountView();
+    await wrapper.find('[data-testid="edit-recipient-2"]').trigger('click');
+    wrapper
+      .findComponent(RecipientEditDialog)
+      .vm.$emit('saved', { ...recipients[1], city: 'Bremen' });
     await flushPromises();
 
-    expect(bodyOf('PATCH /api/invoice-recipient/2')).toEqual({
-      name: 'Bernd Bach',
-      street: 'Weg 2',
-      city: 'Bremen',
-      email: null,
-      salutation: 'Herr',
-    });
     expect((wrapper.vm as unknown as ViewVM).recipients[1].city).toBe('Bremen');
+    expect(wrapper.text()).toContain('Bremen');
     expect(notify.success).toHaveBeenCalledWith('Recipient saved');
   });
 
-  it('reports a failed recipient save', async () => {
-    replies['PATCH /api/invoice-recipient/1'] = { status: 400, body: {} };
+  it('does not open the dialog when deleting', async () => {
+    replies['DELETE /api/invoice-recipient/2'] = { status: 204 };
     const wrapper = await mountView();
-    const table = wrapper
-      .findAllComponents(DataTable)
-      .find((c) => c.attributes('data-testid') === 'recipients-table')!;
-    table.vm.$emit('row-edit-save', {
-      originalEvent: new Event('click'),
-      data: recipients[0],
-      newData: recipients[0],
-      index: 0,
-    });
+    await wrapper.find('[data-testid="delete-recipient-2"]').trigger('click');
     await flushPromises();
-    expect(notify.error).toHaveBeenCalledWith('Error saving recipient');
+    expect(wrapper.findComponent(RecipientEditDialog).props('visible')).toBe(false);
   });
 
-  it("shows the server's reason when a recipient cannot be saved", async () => {
-    replies['PATCH /api/invoice-recipient/1'] = {
-      status: 400,
-      body: { error: 'Name is required' },
+  it('shows a direct debit check for recipients with complete bank details', async () => {
+    replies['GET /api/invoice-recipient?all=true'] = {
+      status: 200,
+      body: [
+        {
+          ...recipients[0],
+          accountHolder: 'Anna Alt',
+          iban: 'DE89370400440532013000',
+          mandateReference: 'MV-1',
+          mandateSignatureDate: '2024-03-01',
+        },
+        recipients[1],
+      ],
     };
     const wrapper = await mountView();
-    const table = wrapper
-      .findAllComponents(DataTable)
-      .find((c) => c.attributes('data-testid') === 'recipients-table')!;
-    table.vm.$emit('row-edit-save', {
-      originalEvent: new Event('click'),
-      data: recipients[0],
-      newData: { ...recipients[0], name: '' },
-      index: 0,
-    });
-    await flushPromises();
-    expect(notify.error).toHaveBeenCalledWith('Name is required');
+    expect(wrapper.find('[data-testid="direct-debit-ok-1"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="direct-debit-ok-2"]').exists()).toBe(false);
+  });
+
+  it('no longer offers inline row editing', async () => {
+    const wrapper = await mountView();
+    const table = wrapper.find('[data-testid="recipients-table"]');
+    expect(table.find('.p-datatable-row-editor-init').exists()).toBe(false);
+    const headers = table.findAll('th').map((th) => th.text());
+    expect(headers).toEqual(['Name', 'City', 'Email', 'Direct debit', '']);
   });
 
   it('says what a template change affects', async () => {

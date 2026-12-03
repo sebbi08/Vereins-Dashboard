@@ -293,3 +293,4 @@ export interface InstructorInvoicePrefillDto {
   title: string;
   lineItems: InvoiceLineItem[];
 }
+export * from './sepa.js';

@@ -1,4 +1,15 @@
-import type { InvoiceRecipientDto } from 'shared';
+import type { BankDetails, InvoiceRecipientDto } from 'shared';
+
+/** The bank fields of a recipient as form strings (`null` → empty). */
+export function bankDetailsOf(dto: InvoiceRecipientDto): BankDetails {
+  return {
+    accountHolder: dto.accountHolder ?? '',
+    iban: dto.iban ?? '',
+    bic: dto.bic ?? '',
+    mandateReference: dto.mandateReference ?? '',
+    mandateSignatureDate: dto.mandateSignatureDate ?? '',
+  };
+}
 
 /** id null = new recipient; otherwise saving updates that recipient in place. */
 export interface RecipientFormValue {

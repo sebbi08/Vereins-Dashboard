@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import Button from 'primevue/button';
 import Column from 'primevue/column';
-import DataTable, { type DataTableRowEditSaveEvent } from 'primevue/datatable';
+import DataTable, { type DataTableRowClickEvent } from 'primevue/datatable';
 import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
@@ -14,15 +14,22 @@ import Tabs from 'primevue/tabs';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import ToggleSwitch from 'primevue/toggleswitch';
-import type { EmailSettings, InvoiceRecipientDto, TemplateDto } from 'shared';
+import {
+  bankDetailsComplete,
+  type EmailSettings,
+  type InvoiceRecipientDto,
+  type TemplateDto,
+} from 'shared';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import RecipientEditDialog from '../components/RecipientEditDialog.vue';
 import TemplateCard from '../components/TemplateCard.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import { useConfirmAction } from '../composables/useConfirmAction';
 import { useNotify } from '../composables/useNotify';
 import { errorMessage, requestJson } from '../utils/requestJson';
 import { useAppStore } from '../stores/app';
+import { isControlClick } from '../utils/tableRowClick';
 
 const router = useRouter();
 const store = useAppStore();
@@ -132,7 +139,8 @@ async function sendTestEmail() {
 const recipients = ref<InvoiceRecipientDto[]>([]);
 const recLoading = ref(false);
 const recSearch = ref('');
-const editingRows = ref<InvoiceRecipientDto[]>([]);
+const editingRecipient = ref<InvoiceRecipientDto | null>(null);
+const editDialogVisible = ref(false);
 
 const filteredRecipients = computed(() => {
   const q = recSearch.value.trim().toLowerCase();
@@ -187,32 +195,19 @@ async function deleteRecipient(item: { id: number; name: string }) {
   }
 }
 
-async function onRowEditSave(event: DataTableRowEditSaveEvent) {
-  const edited = event.newData as InvoiceRecipientDto;
-  try {
-    const res = await fetch(`/api/invoice-recipient/${edited.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: edited.name,
-        street: edited.street,
-        city: edited.city,
-        email: edited.email || null,
-        salutation: edited.salutation || null,
-      }),
-    });
-    if (!res.ok) {
-      // e.g. 'Name is required' — the server says what is wrong with the row
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      notify.error(body.error || 'Error saving recipient');
-      return;
-    }
-    const updated = (await res.json()) as InvoiceRecipientDto;
-    recipients.value = recipients.value.map((r) => (r.id === updated.id ? updated : r));
-    notify.success('Recipient saved');
-  } catch {
-    notify.error('Error saving recipient');
-  }
+function openRecipient(item: InvoiceRecipientDto) {
+  editingRecipient.value = item;
+  editDialogVisible.value = true;
+}
+
+function onRecipientRowClick(event: DataTableRowClickEvent<InvoiceRecipientDto>) {
+  if (isControlClick(event.originalEvent)) return;
+  openRecipient(event.data);
+}
+
+function onRecipientSaved(updated: InvoiceRecipientDto) {
+  recipients.value = recipients.value.map((r) => (r.id === updated.id ? updated : r));
+  notify.success('Recipient saved');
 }
 
 onMounted(() => {
@@ -387,15 +382,13 @@ onMounted(() => {
 
         <TabPanel value="recipients">
           <DataTable
-            v-model:editing-rows="editingRows"
             :value="filteredRecipients"
             data-key="id"
-            edit-mode="row"
             size="small"
             :loading="recLoading"
             :row-class="() => 'recipient-row'"
             data-testid="recipients-table"
-            @row-edit-save="onRowEditSave"
+            @row-click="onRecipientRowClick"
           >
             <template #header>
               <div class="row row--between">
@@ -412,36 +405,33 @@ onMounted(() => {
               </div>
             </template>
             <template #empty>No recipients found.</template>
-            <Column field="name" header="Name" sortable>
-              <template #editor="{ data, field }">
-                <InputText v-model="data[field]" size="small" fluid />
-              </template>
-            </Column>
-            <Column field="street" header="Street">
-              <template #editor="{ data, field }">
-                <InputText v-model="data[field]" size="small" fluid />
-              </template>
-            </Column>
-            <Column field="city" header="City" sortable>
-              <template #editor="{ data, field }">
-                <InputText v-model="data[field]" size="small" fluid />
-              </template>
-            </Column>
-            <Column field="salutation" header="Salutation">
-              <template #body="{ data }">{{ data.salutation ?? '–' }}</template>
-              <template #editor="{ data, field }">
-                <InputText v-model="data[field]" size="small" fluid />
-              </template>
-            </Column>
+            <Column field="name" header="Name" sortable />
+            <Column field="city" header="City" sortable />
             <Column field="email" header="Email">
               <template #body="{ data }">{{ data.email ?? '–' }}</template>
-              <template #editor="{ data, field }">
-                <InputText v-model="data[field]" type="email" size="small" fluid />
+            </Column>
+            <Column header="Direct debit" header-style="width: 8rem">
+              <template #body="{ data }">
+                <i
+                  v-if="bankDetailsComplete(data)"
+                  class="pi pi-check"
+                  aria-label="Bank details complete"
+                  :data-testid="`direct-debit-ok-${data.id}`"
+                />
+                <span v-else class="muted">–</span>
               </template>
             </Column>
-            <Column :row-editor="true" header-style="width: 7rem" body-style="text-align: right" />
-            <Column header-style="width: 3rem" body-style="text-align: right">
+            <Column header-style="width: 7rem" body-style="text-align: right">
               <template #body="{ data }">
+                <Button
+                  icon="pi pi-pencil"
+                  text
+                  rounded
+                  severity="secondary"
+                  :aria-label="`Edit ${data.name}`"
+                  :data-testid="`edit-recipient-${data.id}`"
+                  @click="openRecipient(data)"
+                />
                 <Button
                   icon="pi pi-trash"
                   text
@@ -457,5 +447,16 @@ onMounted(() => {
         </TabPanel>
       </TabPanels>
     </Tabs>
+    <RecipientEditDialog
+      v-model:visible="editDialogVisible"
+      :recipient="editingRecipient"
+      @saved="onRecipientSaved"
+    />
   </div>
 </template>
+
+<style scoped>
+:deep(.recipient-row) {
+  cursor: pointer;
+}
+</style>
