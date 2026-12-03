@@ -2,7 +2,12 @@ import { Router } from 'express';
 import type { BookingImportSettings, SystemSettings } from 'shared';
 import { DEFAULT_BOOKING_IMPORT_SETTINGS } from '../../../shared/src/invoicePayments.js';
 import { prisma } from '../prismaClient.js';
-import { parseBookingImportSettings, parseTextSettings } from '../services/requestParsing.js';
+import { DIRECT_DEBIT_CREDITOR_KEY, readCreditor } from '../services/directDebitSettings.js';
+import {
+  parseBookingImportSettings,
+  parseCreditor,
+  parseTextSettings,
+} from '../services/requestParsing.js';
 
 export const settingsRouter = Router();
 
@@ -78,6 +83,25 @@ settingsRouter.put('/booking-import', async (req, res) => {
     where: { key: BOOKING_IMPORT_KEY },
     update: { value },
     create: { key: BOOKING_IMPORT_KEY, value },
+  });
+  res.json(parsed.value);
+});
+
+settingsRouter.get('/direct-debit', async (_req, res) => {
+  res.json(await readCreditor(prisma));
+});
+
+settingsRouter.put('/direct-debit', async (req, res) => {
+  const parsed = parseCreditor(req.body);
+  if ('error' in parsed) {
+    res.status(400).json({ error: parsed.error });
+    return;
+  }
+  const value = JSON.stringify(parsed.value);
+  await prisma.systemSetting.upsert({
+    where: { key: DIRECT_DEBIT_CREDITOR_KEY },
+    update: { value },
+    create: { key: DIRECT_DEBIT_CREDITOR_KEY, value },
   });
   res.json(parsed.value);
 });

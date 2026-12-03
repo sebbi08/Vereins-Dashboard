@@ -138,6 +138,7 @@ describe('validateCreditor', () => {
 
   it.each([
     [{ name: '' }, 'Club name is required'],
+    [{ name: 'a'.repeat(71) }, 'Club name must be at most 70 characters'],
     [{ iban: '' }, 'Club IBAN is required'],
     [{ creditorId: '' }, 'Creditor ID is required'],
     [{ iban: 'DE88370400440532013000' }, 'Club IBAN is invalid'],
@@ -153,6 +154,10 @@ describe('toSepaText', () => {
     expect(toSepaText('Müller-Lüdenscheidt & Söhne', 70)).toBe('Mueller-Luedenscheidt Soehne');
     expect(toSepaText('Straße Zoë 🎵 Café', 70)).toBe('Strasse Zoe Cafe');
     expect(toSepaText('a'.repeat(150), 140)).toHaveLength(140);
+  });
+
+  it('treats decomposed umlauts like precomposed ones', () => {
+    expect(toSepaText('Müller Öl', 70)).toBe('Mueller Oel');
   });
 });
 

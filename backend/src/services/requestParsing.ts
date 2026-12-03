@@ -4,6 +4,7 @@ import type {
   BookingColumns,
   BookingImportSettings,
   ConfirmedPayment,
+  DirectDebitCreditor,
   EmailTextValues,
   InvoiceContent,
   InvoiceEmailText,
@@ -21,7 +22,12 @@ import {
   MAX_EMAIL_BODY_LENGTH,
   MAX_EMAIL_SUBJECT_LENGTH,
 } from '../../../shared/src/invoiceEmailText.js';
-import { normalizeBankDetails, validateBankDetails } from '../../../shared/src/sepa.js';
+import {
+  normalizeBankDetails,
+  normalizeIban,
+  validateBankDetails,
+  validateCreditor,
+} from '../../../shared/src/sepa.js';
 import type { RecipientData, RecipientSelection } from './invoiceCreation.js';
 
 /**
@@ -402,6 +408,22 @@ export function parseBookingImportSettings(raw: unknown): Parsed<BookingImportSe
     }
     return { encoding, delimiter, columns };
   });
+}
+
+/** The club's direct debit settings, normalized; an error carries the validation message. */
+export function parseCreditor(raw: unknown): Parsed<DirectDebitCreditor> {
+  const parsed = attempt(() => {
+    if (!isRecord(raw)) throw new BodyError(INVALID_BODY);
+    return {
+      name: text(raw, 'name', '').trim(),
+      iban: normalizeIban(text(raw, 'iban', '')),
+      bic: text(raw, 'bic', '').trim().toUpperCase(),
+      creditorId: normalizeIban(text(raw, 'creditorId', '')),
+    };
+  });
+  if ('error' in parsed) return parsed;
+  const error = validateCreditor(parsed.value);
+  return error ? { error } : parsed;
 }
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;

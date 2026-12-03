@@ -127,3 +127,52 @@ describe('booking import settings', () => {
     expect(res.body).not.toHaveProperty('bookingImport');
   });
 });
+
+describe('/api/settings/direct-debit', () => {
+  const creditor = {
+    name: 'Musikverein Beispiel e.V.',
+    iban: 'DE89 3704 0044 0532 0130 00',
+    bic: 'cobadeff',
+    creditorId: 'de98 zzz09999999999',
+  };
+  const empty = { name: '', iban: '', bic: '', creditorId: '' };
+
+  it('returns empty creditor settings by default', async () => {
+    const res = await request.get('/api/settings/direct-debit');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(empty);
+  });
+
+  it('stores normalized creditor settings', async () => {
+    const put = await request.put('/api/settings/direct-debit').send(creditor);
+    expect(put.status).toBe(200);
+    const expected = {
+      name: 'Musikverein Beispiel e.V.',
+      iban: 'DE89370400440532013000',
+      bic: 'COBADEFF',
+      creditorId: 'DE98ZZZ09999999999',
+    };
+    expect(put.body).toEqual(expected);
+    const get = await request.get('/api/settings/direct-debit');
+    expect(get.body).toEqual(expected);
+  });
+
+  it('rejects an invalid creditor id', async () => {
+    const res = await request
+      .put('/api/settings/direct-debit')
+      .send({ ...creditor, creditorId: 'DE97ZZZ09999999999' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Creditor ID is invalid');
+  });
+
+  it('rejects a malformed body', async () => {
+    const res = await request.put('/api/settings/direct-debit').send({ name: 5 });
+    expect(res.status).toBe(400);
+  });
+
+  it('falls back to empty settings when the stored value is unreadable', async () => {
+    await prisma.systemSetting.create({ data: { key: 'directDebitCreditor', value: '{oops' } });
+    const res = await request.get('/api/settings/direct-debit');
+    expect(res.body).toEqual(empty);
+  });
+});

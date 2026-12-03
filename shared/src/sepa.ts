@@ -105,6 +105,7 @@ export function validateCreditor(c: DirectDebitCreditor): string | null {
 /** Transliterates text to the SEPA character set and cuts it to `maxLength`. */
 export function toSepaText(value: string, maxLength: number): string {
   return value
+    .normalize('NFC')
     .replace(
       /[äöüÄÖÜß]/g,
       (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' })[c] ?? c,
