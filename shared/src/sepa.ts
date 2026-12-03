@@ -24,6 +24,27 @@ export function isValidBic(value: string): boolean {
   return BIC_PATTERN.test(value.toUpperCase());
 }
 
+/** Territories whose banks have BICs of their own but use the IBAN of the listed country. */
+const IBAN_COUNTRY_TERRITORIES: Record<string, readonly string[]> = {
+  FI: ['AX'],
+  FR: ['GF', 'GP', 'MQ', 'RE', 'PF', 'TF', 'YT', 'NC', 'BL', 'MF', 'PM', 'WF'],
+  GB: ['IM', 'JE', 'GG'],
+};
+
+export const BIC_COUNTRY_MISMATCH = 'BIC does not match the IBAN country';
+
+/**
+ * True when the BIC's country (characters 5–6) is the IBAN's country or one of its
+ * territories. The `sepa` library refuses any other pair when it writes the file.
+ */
+export function bicMatchesIbanCountry(bic: string, iban: string): boolean {
+  const bicCountry = bic.toUpperCase().slice(4, 6);
+  const ibanCountry = normalizeIban(iban).slice(0, 2);
+  return (
+    bicCountry === ibanCountry || (IBAN_COUNTRY_TERRITORIES[ibanCountry] ?? []).includes(bicCountry)
+  );
+}
+
 export function normalizeBankDetails(d: BankDetails): BankDetails {
   return {
     accountHolder: d.accountHolder.trim(),
@@ -65,6 +86,7 @@ export function validateBankDetails(
   }
   if (d.iban && !isValidIban(d.iban)) return 'IBAN is invalid';
   if (d.bic && !isValidBic(d.bic)) return 'BIC is invalid';
+  if (d.bic && d.iban && !bicMatchesIbanCountry(d.bic, d.iban)) return BIC_COUNTRY_MISMATCH;
   if (d.mandateReference) {
     if (d.mandateReference.length > MAX_MANDATE_REFERENCE_LENGTH) {
       return `Mandate reference must be at most ${MAX_MANDATE_REFERENCE_LENGTH} characters`;
@@ -97,6 +119,7 @@ export function validateCreditor(c: DirectDebitCreditor): string | null {
   if (!c.iban) return 'Club IBAN is required';
   if (!isValidIban(c.iban)) return 'Club IBAN is invalid';
   if (c.bic && !isValidBic(c.bic)) return 'BIC is invalid';
+  if (c.bic && !bicMatchesIbanCountry(c.bic, c.iban)) return BIC_COUNTRY_MISMATCH;
   if (!c.creditorId) return 'Creditor ID is required';
   if (!isValidCreditorId(c.creditorId)) return 'Creditor ID is invalid';
   return null;

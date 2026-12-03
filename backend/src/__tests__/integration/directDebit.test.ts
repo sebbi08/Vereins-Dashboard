@@ -185,6 +185,12 @@ describe('GET /api/direct-debit/open', () => {
     expect(await openIds()).toEqual([open.id]);
   });
 
+  it('leaves out invoices without a positive amount', async () => {
+    const open = await seedInvoice();
+    await seedInvoice({ netCents: 0 });
+    expect(await openIds()).toEqual([open.id]);
+  });
+
   it('marks invoices without complete bank details', async () => {
     const invoice = await seedInvoice({ bank: { mandateReference: '' } });
     const res = await request.get('/api/direct-debit/open');
@@ -346,6 +352,17 @@ describe('POST /api/direct-debit/export', () => {
     expect(errorOf(res)).toBe('Bank details of Bernd Bauer are incomplete');
     expect(await prisma.directDebitExport.count()).toBe(0);
     expect(await openIds()).toEqual([complete.id, incomplete.id]);
+  });
+
+  it('refuses an invoice without a positive amount', async () => {
+    await seedCreditor();
+    const open = await seedInvoice();
+    const free = await seedInvoice({ netCents: 0 });
+    const res = await exportInvoices([open.id, free.id]);
+    expect(res.status).toBe(400);
+    expect(errorOf(res)).toBe(`Amount of invoice ${free.number} must be greater than 0`);
+    expect(await prisma.directDebitExport.count()).toBe(0);
+    expect(await openIds()).toEqual([open.id]);
   });
 
   it('refuses an account holder that SEPA cannot write', async () => {

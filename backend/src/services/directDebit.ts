@@ -73,6 +73,9 @@ export async function listOpenDirectDebits(db: PrismaClient): Promise<DirectDebi
   return invoices.flatMap((invoice) => {
     const revision = invoice.revisions[0];
     if (!revision) return [];
+    const amountCents = calculateGross(revision.positions, revision.vat);
+    // A debit of nothing cannot be collected (only old or odd data, new invoices need prices > 0)
+    if (amountCents <= 0) return [];
     const recipient = toRecipientDto(invoice.recipient);
     return [
       {
@@ -80,7 +83,7 @@ export async function listOpenDirectDebits(db: PrismaClient): Promise<DirectDebi
         invoiceNumber: invoice.number,
         title: revision.title,
         invoiceDate: calendarDay(invoice.invoiceDate),
-        amountCents: calculateGross(revision.positions, revision.vat),
+        amountCents,
         recipient,
         bankDetailsComplete: bankDetailsComplete(recipient),
       },
@@ -151,6 +154,12 @@ export async function createDirectDebitExport(
     const debits = invoices.map((invoice) => {
       const revision = invoice.revisions[0];
       const amountCents = calculateGross(revision.positions, revision.vat);
+      if (amountCents <= 0) {
+        throw new DirectDebitError(
+          400,
+          `Amount of invoice ${invoice.number} must be greater than 0`,
+        );
+      }
       return { invoice, line: toLine(invoice, amountCents) };
     });
 

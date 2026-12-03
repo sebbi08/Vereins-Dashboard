@@ -105,6 +105,27 @@ describe('validateBankDetails', () => {
       expect(validateBankDetails({ ...VALID, ...change }, complete, TODAY)).toBe(message);
     }
   });
+
+  it('accepts a BIC of the IBAN country, or of a territory the IBAN country includes', () => {
+    expect(validateBankDetails({ ...VALID, bic: 'COBADEFF' }, true, TODAY)).toBeNull();
+    const french = { ...VALID, iban: 'FR1420041010050500013M02606' };
+    expect(validateBankDetails({ ...french, bic: 'BNPAFRPP' }, true, TODAY)).toBeNull();
+    expect(validateBankDetails({ ...french, bic: 'BNPAGPGP' }, true, TODAY)).toBeNull();
+    const british = { ...VALID, iban: 'GB29NWBK60161331926819' };
+    expect(validateBankDetails({ ...british, bic: 'NWBKJESH' }, true, TODAY)).toBeNull();
+  });
+
+  it('rejects a BIC of another country than the IBAN', () => {
+    for (const complete of [true, false]) {
+      expect(validateBankDetails({ ...VALID, bic: 'BNPAFRPP' }, complete, TODAY)).toBe(
+        'BIC does not match the IBAN country',
+      );
+    }
+    // a territory belongs only to its own country: a German IBAN with a GP bank does not match
+    expect(validateBankDetails({ ...VALID, bic: 'BNPAGPGP' }, true, TODAY)).toBe(
+      'BIC does not match the IBAN country',
+    );
+  });
 });
 
 describe('bankDetailsComplete', () => {
@@ -144,8 +165,16 @@ describe('validateCreditor', () => {
     [{ iban: 'DE88370400440532013000' }, 'Club IBAN is invalid'],
     [{ creditorId: 'DE97ZZZ09999999999' }, 'Creditor ID is invalid'],
     [{ bic: 'XX' }, 'BIC is invalid'],
+    [{ bic: 'BNPAFRPP' }, 'BIC does not match the IBAN country'],
   ])('rejects %j', (change, message) => {
     expect(validateCreditor({ ...creditor, ...change })).toBe(message);
+  });
+
+  it('accepts a club BIC of the IBAN country or an included territory', () => {
+    expect(validateCreditor({ ...creditor, bic: 'COBADEFFXXX' })).toBeNull();
+    expect(
+      validateCreditor({ ...creditor, iban: 'FI2112345600000785', bic: 'AABAAX22' }),
+    ).toBeNull();
   });
 });
 
