@@ -71,7 +71,7 @@ model InvoiceRecipient {
   iban                 String?   // stored normalized: upper case, no spaces
   bic                  String?   // optional
   mandateReference     String?
-  mandateSignatureDate DateTime?
+  mandateSignatureDate String?    // "YYYY-MM-DD", like DonationReceiptRevision.exemptionDate
 }
 
 model Invoice {
@@ -227,7 +227,7 @@ One document, one payment info block:
 | `ReqdColltnDt` | collection date |
 | Creditor | club name, IBAN, BIC if set, creditor ID |
 | `BtchBookg` | `false` — each debit is booked separately on the club account, so the booking import can match each invoice by its number |
-| `EndToEndId` | invoice number |
+| `EndToEndId` | invoice number without spaces (`12/2026`): the space is not allowed in SEPA references |
 | Amount | gross of the active revision (cents → euros, two decimals) |
 | Debtor | account holder, IBAN, BIC if set; no postal address |
 | Mandate | mandate reference, signature date |
