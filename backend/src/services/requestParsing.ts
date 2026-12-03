@@ -1,4 +1,5 @@
 import type {
+  BankDetails,
   Booking,
   BookingColumns,
   BookingImportSettings,
@@ -20,6 +21,7 @@ import {
   MAX_EMAIL_BODY_LENGTH,
   MAX_EMAIL_SUBJECT_LENGTH,
 } from '../../../shared/src/invoiceEmailText.js';
+import { normalizeBankDetails, validateBankDetails } from '../../../shared/src/sepa.js';
 import type { RecipientData, RecipientSelection } from './invoiceCreation.js';
 
 /**
@@ -422,4 +424,41 @@ export function parseConfirmBody(raw: unknown): Parsed<ConfirmedPayment[]> {
     if (err instanceof BodyError) return { error: 'MISSING_IDS' };
     throw err;
   }
+}
+
+/** Bank details of a form: every field is text, a missing one is empty. */
+function parseBankDetails(raw: unknown): BankDetails {
+  if (!isRecord(raw)) throw new BodyError(INVALID_BODY);
+  return {
+    accountHolder: text(raw, 'accountHolder', ''),
+    iban: text(raw, 'iban', ''),
+    bic: text(raw, 'bic', ''),
+    mandateReference: text(raw, 'mandateReference', ''),
+    mandateSignatureDate: text(raw, 'mandateSignatureDate', ''),
+  };
+}
+
+export type RecipientPatch = Partial<
+  Record<'name' | 'street' | 'city', string> & Record<'email' | 'salutation', string | null>
+> & { bankDetails?: BankDetails };
+
+/**
+ * PATCH /api/invoice-recipient/:id: the master data fields plus optional bank details, which are
+ * normalized and validated here (incomplete details are fine). `today` is "YYYY-MM-DD".
+ */
+export function parseRecipientPatch(raw: unknown, today: string): Parsed<RecipientPatch> {
+  const fields = parseMasterDataPatch(
+    raw,
+    ['name', 'street', 'city'] as const,
+    ['email', 'salutation'] as const,
+  );
+  if ('error' in fields) return fields;
+  const record = raw as Record<string, unknown>;
+  if (record.bankDetails === undefined) return fields;
+  return attempt(() => {
+    const bankDetails = normalizeBankDetails(parseBankDetails(record.bankDetails));
+    const error = validateBankDetails(bankDetails, false, today);
+    if (error) throw new BodyError(error);
+    return { ...fields.value, bankDetails };
+  });
 }

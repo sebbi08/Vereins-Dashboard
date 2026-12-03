@@ -12,6 +12,7 @@ export async function cleanDatabase() {
   await prisma.paidBooking.deleteMany();
   await prisma.invoiceRevision.deleteMany();
   await prisma.invoice.deleteMany();
+  await prisma.directDebitExport.deleteMany();
   await prisma.invoiceRecipient.deleteMany();
   await prisma.donationReceiptRevision.deleteMany();
   await prisma.donationReceipt.deleteMany();

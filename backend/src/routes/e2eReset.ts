@@ -30,6 +30,7 @@ e2eResetRouter.post('/reset', async (_req, res) => {
     await prisma.paidBooking.deleteMany();
     await prisma.invoiceRevision.deleteMany();
     await prisma.invoice.deleteMany();
+    await prisma.directDebitExport.deleteMany();
     await prisma.invoiceDraft.deleteMany();
     await prisma.invoiceRecipient.deleteMany();
     await prisma.donor.deleteMany();

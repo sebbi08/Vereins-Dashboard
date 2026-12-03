@@ -88,34 +88,51 @@ model SystemSetting {
 }
 
 model InvoiceRecipient {
-  id            Int            @id @default(autoincrement())
-  name          String
-  street        String
-  city          String
-  email         String?
-  salutation    String?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  invoices      Invoice[]
-  invoiceDrafts InvoiceDraft[]
-  instructor    Instructor?
+  id                   Int            @id @default(autoincrement())
+  name                 String
+  street               String
+  city                 String
+  email                String?
+  salutation           String?
+  accountHolder        String?
+  iban                 String?
+  bic                  String?
+  mandateReference     String?
+  mandateSignatureDate String?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+  invoices             Invoice[]
+  invoiceDrafts        InvoiceDraft[]
+  instructor           Instructor?
 }
 
 model Invoice {
-  id            Int               @id @default(autoincrement())
-  number        String            @unique
-  year          Int
-  runningNumber Int
-  status        String            @default("AKTIV")
-  recipientId   Int
-  recipient     InvoiceRecipient  @relation(fields: [recipientId], references: [id])
-  invoiceDate   DateTime
-  paid          Boolean           @default(false)
-  emailSubject  String?
-  emailBody     String?
-  createdAt     DateTime          @default(now())
-  revisions     InvoiceRevision[]
-  paidBookings  PaidBooking[]
+  id                     Int                @id @default(autoincrement())
+  number                 String             @unique
+  year                   Int
+  runningNumber          Int
+  status                 String             @default("AKTIV")
+  recipientId            Int
+  recipient              InvoiceRecipient   @relation(fields: [recipientId], references: [id])
+  invoiceDate            DateTime
+  paid                   Boolean            @default(false)
+  emailSubject           String?
+  emailBody              String?
+  createdAt              DateTime           @default(now())
+  revisions              InvoiceRevision[]
+  paidBookings           PaidBooking[]
+  directDebitExportId    Int?
+  directDebitExport      DirectDebitExport? @relation(fields: [directDebitExportId], references: [id], onDelete: SetNull)
+  directDebitAmountCents Int?
+}
+
+/// One downloaded SEPA direct debit file. Deleting it ("undo") releases its invoices.
+model DirectDebitExport {
+  id             Int       @id @default(autoincrement())
+  messageId      String    @unique
+  collectionDate DateTime
+  createdAt      DateTime  @default(now())
+  invoices       Invoice[]
 }
 
 /// A bank booking that was confirmed as the payment of an invoice. Only a hash of the booking is

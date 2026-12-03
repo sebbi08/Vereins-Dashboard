@@ -1,4 +1,4 @@
-import type { InvoiceContent, InvoiceEmailText, InvoiceLineItem } from 'shared';
+import type { BankDetails, InvoiceContent, InvoiceEmailText, InvoiceLineItem } from 'shared';
 import { calculateInvoiceTotals } from '../../../shared/src/invoiceTotals.js';
 import type { Prisma } from '../../prisma/generated/client.js';
 import { buildInvoiceEmailText } from './invoiceEmailText.js';
@@ -133,4 +133,15 @@ export async function createInvoiceWithFirstRevision(
   });
 
   return { invoice, revision };
+}
+
+/** The five recipient bank columns for edited details: empty text is stored as null. */
+export function bankDetailsToColumns(d: BankDetails) {
+  return {
+    accountHolder: d.accountHolder || null,
+    iban: d.iban || null,
+    bic: d.bic || null,
+    mandateReference: d.mandateReference || null,
+    mandateSignatureDate: d.mandateSignatureDate || null,
+  };
 }

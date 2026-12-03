@@ -190,6 +190,11 @@ export interface InstructorRow {
     city: string;
     email: string | null;
     salutation: string | null;
+    accountHolder: string | null;
+    iban: string | null;
+    bic: string | null;
+    mandateReference: string | null;
+    mandateSignatureDate: string | null;
   };
 }
 
@@ -201,12 +206,11 @@ export function toRecipientDto(recipient: InstructorRow['recipient']): InvoiceRe
     city: recipient.city,
     email: recipient.email,
     salutation: recipient.salutation,
-    // TODO(task 2): map the stored bank details
-    accountHolder: null,
-    iban: null,
-    bic: null,
-    mandateReference: null,
-    mandateSignatureDate: null,
+    accountHolder: recipient.accountHolder,
+    iban: recipient.iban,
+    bic: recipient.bic,
+    mandateReference: recipient.mandateReference,
+    mandateSignatureDate: recipient.mandateSignatureDate,
   };
 }
 

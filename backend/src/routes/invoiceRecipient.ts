@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../prismaClient.js';
-import { parseMasterDataPatch } from '../services/requestParsing.js';
+import { bankDetailsToColumns } from '../services/invoiceCreation.js';
+import { parseRecipientPatch, todayAsCalendarDay } from '../services/requestParsing.js';
 
 export const invoiceRecipientRouter = Router();
 
@@ -24,16 +25,12 @@ invoiceRecipientRouter.patch('/:id', async (req, res) => {
     return;
   }
 
-  const parsed = parseMasterDataPatch(
-    req.body,
-    ['name', 'street', 'city'] as const,
-    ['email', 'salutation'] as const,
-  );
+  const parsed = parseRecipientPatch(req.body, todayAsCalendarDay().toISOString().slice(0, 10));
   if ('error' in parsed) {
     res.status(400).json({ error: parsed.error });
     return;
   }
-  const { name, street, city, email, salutation } = parsed.value;
+  const { name, street, city, email, salutation, bankDetails } = parsed.value;
 
   const recipient = await prisma.invoiceRecipient.update({
     where: { id },
@@ -43,6 +40,7 @@ invoiceRecipientRouter.patch('/:id', async (req, res) => {
       ...(city !== undefined && { city }),
       ...(email !== undefined && { email }),
       ...(salutation !== undefined && { salutation }),
+      ...(bankDetails && bankDetailsToColumns(bankDetails)),
     },
   });
   res.json(recipient);
