@@ -28,7 +28,8 @@
     "nodemailer": "^10.3.1",
     "pdf-lib": "^1.17.1",
     "pizzip": "^3.3.0",
-    "prisma": "^7.10.1"
+    "prisma": "^7.10.1",
+    "sepa": "^3.1.0"
   },
   "devDependencies": {
     "@types/archiver": "^8.0.0",

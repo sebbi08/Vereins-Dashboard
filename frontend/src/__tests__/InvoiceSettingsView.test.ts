@@ -42,8 +42,25 @@ const recipients: InvoiceRecipientDto[] = [
     city: 'Berlin',
     email: 'anna@x.de',
     salutation: null,
+    accountHolder: null,
+    iban: null,
+    bic: null,
+    mandateReference: null,
+    mandateSignatureDate: null,
   },
-  { id: 2, name: 'Bernd Bach', street: 'Weg 2', city: 'Hamburg', email: null, salutation: 'Herr' },
+  {
+    id: 2,
+    name: 'Bernd Bach',
+    street: 'Weg 2',
+    city: 'Hamburg',
+    email: null,
+    salutation: 'Herr',
+    accountHolder: null,
+    iban: null,
+    bic: null,
+    mandateReference: null,
+    mandateSignatureDate: null,
+  },
 ];
 
 const emailSettings: EmailSettings = {

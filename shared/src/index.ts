@@ -36,6 +36,28 @@ export interface InvoiceRecipientDto {
   city: string;
   email: string | null;
   salutation: string | null;
+  accountHolder: string | null;
+  iban: string | null;
+  bic: string | null;
+  mandateReference: string | null;
+  /** YYYY-MM-DD */
+  mandateSignatureDate: string | null;
+}
+
+/** Bank details as edited in forms; '' when unset. */
+export interface BankDetails {
+  accountHolder: string;
+  iban: string;
+  bic: string;
+  mandateReference: string;
+  mandateSignatureDate: string; // YYYY-MM-DD
+}
+
+export interface DirectDebitCreditor {
+  name: string;
+  iban: string;
+  bic: string;
+  creditorId: string;
 }
 
 export interface InvoiceListItem {

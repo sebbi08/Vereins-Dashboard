@@ -113,6 +113,12 @@ invoiceDraftRouter.get('/:id', async (req, res) => {
       city: draft.recipient.city,
       email: draft.recipient.email,
       salutation: draft.recipient.salutation,
+      // TODO(task 2): map the stored bank details
+      accountHolder: null,
+      iban: null,
+      bic: null,
+      mandateReference: null,
+      mandateSignatureDate: null,
     },
     inputs: draftToContent(draft),
     ...storedOrBuiltEmailText(draft, await prisma.systemSetting.findMany(), draft),

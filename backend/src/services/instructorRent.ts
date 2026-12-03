@@ -201,6 +201,12 @@ export function toRecipientDto(recipient: InstructorRow['recipient']): InvoiceRe
     city: recipient.city,
     email: recipient.email,
     salutation: recipient.salutation,
+    // TODO(task 2): map the stored bank details
+    accountHolder: null,
+    iban: null,
+    bic: null,
+    mandateReference: null,
+    mandateSignatureDate: null,
   };
 }
 

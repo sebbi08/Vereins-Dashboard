@@ -14,6 +14,11 @@ const recipients: InvoiceRecipientDto[] = [
     city: '12345 Berlin',
     email: 'anna@example.org',
     salutation: 'Frau',
+    accountHolder: null,
+    iban: null,
+    bic: null,
+    mandateReference: null,
+    mandateSignatureDate: null,
   },
 ];
 

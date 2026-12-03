@@ -180,7 +180,19 @@ function startNewRecipient() {
   recipientSearch.value = '';
   recipientSuggestions.value = [];
   recipientSearched.value = false;
-  fillRecipientFields({ id: 0, name: '', street: '', city: '', email: null, salutation: null });
+  fillRecipientFields({
+    id: 0,
+    name: '',
+    street: '',
+    city: '',
+    email: null,
+    salutation: null,
+    accountHolder: null,
+    iban: null,
+    bic: null,
+    mandateReference: null,
+    mandateSignatureDate: null,
+  });
 }
 
 function onRecipientSelect(event: AutoCompleteOptionSelectEvent) {
