@@ -41,6 +41,13 @@ recipient/donor is created for an existing one.
 - **Receipts:** typing in the donor search does not unlink the picked donor; only picking
   another donor or _Create … as new donor_ changes the link.
 
+## Bank details
+
+Direct debit bank details (account holder, IBAN, BIC, mandate reference, mandate signature
+date) live on the **recipient**, not on the invoice or its revisions. They are edited in place
+from the bank section of the invoice form and from the recipient dialog (also reachable from the
+Direct debits page); the SEPA export reads the current values from the recipient.
+
 ## Deleting
 
 Donors without donation receipts and recipients without invoices, drafts or an instructor can be

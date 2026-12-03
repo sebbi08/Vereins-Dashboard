@@ -121,6 +121,7 @@ Key convention: Recipient/donor fields on the revision form are editable (not re
 - Email service changes must have tests proving test-send doesn't update status
 - Revision creation must update the linked recipient/donor record in place
 - Canceled invoices cannot be sent by email (enforced at service layer)
+- Exporting a direct debit (SEPA file) never marks an invoice paid; an invoice is in at most one export (undo releases it)
 - Receipts require tax office, tax number and exemption date
 - The email text of an invoice is stored on the invoice or draft; a new revision or re-saving a
   draft must not change it
