@@ -24,6 +24,7 @@ afterAll(async () => {
 afterEach(async () => {
   vi.restoreAllMocks();
   provider.setClaims({});
+  provider.setUserinfoOnlyClaims({});
   await prisma.session.deleteMany();
   await prisma.areaGrant.deleteMany();
   await prisma.authGroup.deleteMany();
@@ -48,20 +49,20 @@ function cookieValue(res: supertest.Response, name: string): string {
 }
 
 /** Runs the browser's part of a login: app → provider → app callback. */
-async function login(returnTo: string) {
-  return loginFrom(`/api/auth/login?${new URLSearchParams({ returnTo }).toString()}`);
+async function login(returnTo: string, app = request) {
+  return loginFrom(`/api/auth/login?${new URLSearchParams({ returnTo }).toString()}`, app);
 }
 
 /** Like login(), starting at a given login URL (e.g. the retry Location of a callback). */
-async function loginFrom(loginPath: string) {
-  const start = await request.get(loginPath);
+async function loginFrom(loginPath: string, app = request) {
+  const start = await app.get(loginPath);
   expect(start.status).toBe(302);
   const loginCookie = `mv_login=${cookieValue(start, 'mv_login')}`;
   const authorize = await fetch(start.headers.location, { redirect: 'manual' });
   expect(authorize.status).toBe(302);
   const callbackUrl = new URL(authorize.headers.get('location') ?? '');
   const callbackPath = `/api/auth/callback${callbackUrl.search}`;
-  const callback = await request.get(callbackPath).set('Cookie', loginCookie);
+  const callback = await app.get(callbackPath).set('Cookie', loginCookie);
   return { callback, callbackUrl, callbackPath, loginCookie };
 }
 
@@ -120,6 +121,36 @@ describe('login with the OpenID provider', () => {
       user: { username: 'anna', name: 'Anna', groups: ['kasse'] },
       areas: [],
     });
+  });
+
+  it('takes the groups and names from UserInfo when the ID token lacks them', async () => {
+    // Nextcloud's OIDC app 2.x puts these claims only into UserInfo in the code flow
+    await prisma.areaGrant.create({ data: { groupName: 'kasse', area: 'invoice' } });
+    provider.setUserinfoOnlyClaims({ preferred_username: 'anna', name: 'Anna', groups: ['kasse'] });
+
+    const { callback } = await login('/invoice');
+
+    expect(callback.status).toBe(302);
+    expect(callback.headers.location).toBe('/invoice');
+    const me = await request
+      .get('/api/auth/me')
+      .set('Cookie', `mv_session=${cookieValue(callback, 'mv_session')}`);
+    expect(me.body).toEqual({
+      user: { username: 'anna', name: 'Anna', groups: ['kasse'] },
+      areas: ['invoice'],
+    });
+  });
+
+  it('fills only the claims the ID token lacks from UserInfo', async () => {
+    provider.setClaims({ preferred_username: 'anna', groups: ['kasse'] });
+    provider.setUserinfoOnlyClaims({ name: 'Anna Example' });
+
+    const cookie = (await login('/')).callback;
+    const me = await request
+      .get('/api/auth/me')
+      .set('Cookie', `mv_session=${cookieValue(cookie, 'mv_session')}`);
+
+    expect(me.body.user).toEqual({ username: 'anna', name: 'Anna Example', groups: ['kasse'] });
   });
 
   it('areas come from the grants of the user’s groups', async () => {
@@ -292,5 +323,34 @@ describe('OIDC client', () => {
 
     expect(error).toBeInstanceOf(Error);
     expect(error).not.toBeInstanceOf(OidcResponseError);
+  });
+});
+
+describe('provider behind a redirecting web server', () => {
+  // Nextcloud's sample nginx config answers /.well-known/openid-configuration with a 301 to
+  // /index.php/.well-known/openid-configuration on the same host.
+  let redirected: Awaited<ReturnType<typeof startMockProvider>>;
+
+  beforeAll(async () => {
+    redirected = await startMockProvider({ behindRedirectingFront: true });
+  });
+
+  afterAll(async () => {
+    await redirected.stop();
+  });
+
+  it('discovery follows the redirect and the login works', async () => {
+    redirected.setClaims({ preferred_username: 'root', name: 'Root', groups: ['admin'] });
+    const config = testAuthConfig(redirected.issuer);
+    const app = supertest(createApp({ auth: { config, oidc: createOidcClient(config) } }));
+
+    const { callback } = await login('/', app);
+
+    expect(callback.status).toBe(302);
+    expect(callback.headers.location).toBe('/');
+    const me = await app
+      .get('/api/auth/me')
+      .set('Cookie', `mv_session=${cookieValue(callback, 'mv_session')}`);
+    expect(me.body.user).toEqual({ username: 'root', name: 'Root', groups: ['admin'] });
   });
 });

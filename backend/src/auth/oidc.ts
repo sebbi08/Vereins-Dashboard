@@ -88,13 +88,58 @@ function groupsOf(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((g): g is string => typeof g === 'string') : [];
 }
 
-function userFrom(claims: client.IDToken): SessionUser {
+/**
+ * The claims a session needs besides `sub`. Nextcloud's OIDC app (2.x) returns them only from
+ * UserInfo in the code flow unless "Always Include Scope Claims" is on, so a missing one is
+ * fetched from there.
+ */
+const USER_CLAIMS = ['preferred_username', 'name', 'groups'] as const;
+
+function userFrom(subject: string, claims: Record<string, unknown>): SessionUser {
   const username =
     typeof claims.preferred_username === 'string' && claims.preferred_username
       ? claims.preferred_username
-      : claims.sub;
+      : subject;
   const displayName = typeof claims.name === 'string' && claims.name ? claims.name : username;
-  return { subject: claims.sub, username, displayName, groups: groupsOf(claims.groups) };
+  return { subject, username, displayName, groups: groupsOf(claims.groups) };
+}
+
+const DISCOVERY_PATH = '.well-known/openid-configuration';
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const MAX_DISCOVERY_REDIRECTS = 5;
+
+/**
+ * openid-client sends every request with `redirect: 'manual'`. Nextcloud behind its sample nginx
+ * config answers the discovery document with a 301 to `/index.php/.well-known/…`, so this fetch
+ * follows redirects for that one request: only for a GET of the issuer's discovery URL, only to
+ * the issuer's own origin, at most a few hops. The metadata's `issuer` is still checked against
+ * the configured issuer; token, UserInfo and other requests are passed through unchanged.
+ */
+export function discoveryFetch(
+  issuer: URL,
+  // What openid-client does without a custom fetch; its body type (Uint8Array) is wider than
+  // the DOM typings' BodyInit, though fetch accepts it.
+  fetchImpl: client.CustomFetch = (url, options) => fetch(url, options as RequestInit),
+): client.CustomFetch {
+  // The URL openid-client derives from the issuer (path kept, trailing slash dropped)
+  const discoveryUrl = new URL(issuer.href);
+  discoveryUrl.pathname = `${discoveryUrl.pathname.replace(/\/$/, '')}/${DISCOVERY_PATH}`;
+
+  return async (url, options) => {
+    let response = await fetchImpl(url, options);
+    if (options.method !== 'GET' || url !== discoveryUrl.href) return response;
+    let current = new URL(url);
+    for (let hop = 0; hop < MAX_DISCOVERY_REDIRECTS; hop++) {
+      const location = response.headers.get('location');
+      if (!REDIRECT_STATUSES.has(response.status) || !location) break;
+      const next = new URL(location, current);
+      if (next.origin !== discoveryUrl.origin) break;
+      await response.body?.cancel();
+      current = next;
+      response = await fetchImpl(current.href, options);
+    }
+    return response;
+  };
 }
 
 export function createOidcClient(config: AuthConfig): OidcClient {
@@ -107,6 +152,7 @@ export function createOidcClient(config: AuthConfig): OidcClient {
       .discovery(config.issuer, config.clientId, config.clientSecret, undefined, {
         // Only for a local http provider; readAuthConfig requires https in production.
         execute: config.issuer.protocol === 'http:' ? [client.allowInsecureRequests] : [],
+        [client.customFetch]: discoveryFetch(config.issuer),
       })
       .catch((err: unknown) => {
         discovered = null;
@@ -145,8 +191,18 @@ export function createOidcClient(config: AuthConfig): OidcClient {
         });
         const claims = tokens.claims();
         if (!claims) throw new OidcResponseError('The provider returned no ID token');
+        let userClaims: Record<string, unknown> = claims;
+        if (USER_CLAIMS.some((name) => claims[name] === undefined)) {
+          const userInfo = await client.fetchUserInfo(
+            configuration,
+            tokens.access_token,
+            claims.sub,
+          );
+          // The ID token wins; UserInfo only fills in what it lacks
+          userClaims = { ...userInfo, ...claims };
+        }
         return {
-          user: userFrom(claims),
+          user: userFrom(claims.sub, userClaims),
           refreshToken: tokens.refresh_token,
           idToken: tokens.id_token,
         };
