@@ -3,17 +3,17 @@ import path from 'path';
 import PizZip from 'pizzip';
 import supertest from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createApp } from '../../app';
 import { toAbsolutePath } from '../../config';
 import { initializeApp } from '../../init';
 import { prisma } from '../../prismaClient';
+import { createTestApp, signedInAgent } from './authHelpers';
 import { useCleanDatabase } from './helpers';
 
 let request: ReturnType<typeof supertest>;
 
 beforeAll(async () => {
   await initializeApp();
-  request = supertest(createApp());
+  request = await signedInAgent(createTestApp());
 });
 
 useCleanDatabase();

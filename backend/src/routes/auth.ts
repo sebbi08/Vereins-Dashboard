@@ -1,13 +1,12 @@
 import { parse as parseCookies, serialize, type SerializeOptions } from 'cookie';
 import { Router, type Request, type Response } from 'express';
 import type { AuthMeDto } from 'shared';
-import { resolveAreas } from '../auth/areas.js';
 import type { AuthConfig } from '../auth/config.js';
+import { authenticate } from '../auth/middleware.js';
 import type { PendingLogin } from '../auth/oidc.js';
 import { safeReturnTo } from '../auth/returnTo.js';
-import { createSession, deleteSessionByToken, findSession, isExpired } from '../auth/sessions.js';
-import type { AuthContext, AuthDeps } from '../auth/types.js';
-import { prisma } from '../prismaClient.js';
+import { createSession, deleteSessionByToken } from '../auth/sessions.js';
+import type { AuthDeps } from '../auth/types.js';
 
 const LOGIN_COOKIE = 'mv_login';
 const LOGIN_COOKIE_PATH = '/api/auth';
@@ -63,27 +62,6 @@ function decodePending(raw: string | undefined): PendingLogin | null {
   } catch {
     return null;
   }
-}
-
-/**
- * The signed-in user of the request, or null. Task 4 replaces this with the `authenticate`
- * middleware (group re-check, touching the session).
- */
-async function currentAuth(req: Request, deps: AuthDeps, now: Date): Promise<AuthContext | null> {
-  const { config } = deps;
-  if (!config) return null;
-  const token = cookiesOf(req)[config.cookieName];
-  if (!token) return null;
-  const session = await findSession(token);
-  if (!session || isExpired(session, now, config)) return null;
-  const grants = await prisma.areaGrant.findMany();
-  return {
-    sessionId: session.id,
-    username: session.username,
-    name: session.displayName,
-    groups: session.groups,
-    areas: resolveAreas(session.groups, grants, config.adminGroup),
-  };
 }
 
 export function createAuthRouter(deps: AuthDeps): Router {
@@ -176,12 +154,9 @@ export function createAuthRouter(deps: AuthDeps): Router {
     res.redirect(302, pending.returnTo);
   });
 
-  router.get('/me', async (req, res) => {
-    const auth = await currentAuth(req, deps, clock());
-    if (!auth) {
-      res.status(401).json({ error: 'Not signed in' });
-      return;
-    }
+  router.get('/me', authenticate(deps), (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw new Error('authenticate did not set req.auth');
     const body: AuthMeDto = {
       user: { username: auth.username, name: auth.name, groups: auth.groups },
       areas: auth.areas,

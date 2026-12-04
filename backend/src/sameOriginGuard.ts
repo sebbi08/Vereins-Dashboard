@@ -3,9 +3,11 @@ import type { RequestHandler } from 'express';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
- * Blocks cross-site requests that change data (CSRF). The browser sends the reverse proxy's
- * credentials along with a form or no-cors fetch from any other site, so without this check a
- * foreign page could e.g. replace the invoice template or re-send invoices.
+ * Blocks cross-site requests that change data (CSRF). SameSite=Lax keeps the session cookie off
+ * other sites' POSTs, but the browser still sends it with a form or no-cors fetch from another
+ * origin of the same site (e.g. a sibling subdomain), and browsers without SameSite support send
+ * it from anywhere. Without this check such a page could e.g. replace the invoice template or
+ * re-send invoices.
  *
  * Browsers label every request with Sec-Fetch-Site; only `same-origin` and `none` (typed into
  * the address bar) may change data. Without that header the Origin must match the host the

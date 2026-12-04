@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   createSession,
   deleteExpiredSessions,
@@ -22,11 +22,15 @@ const user = {
   groups: ['Vorstand', 'Kasse'],
 };
 
-afterEach(async () => {
+async function clearAuthTables() {
   await prisma.session.deleteMany();
   await prisma.areaGrant.deleteMany();
   await prisma.authGroup.deleteMany();
-});
+}
+
+// Other files leave the sessions of their signed-in agents behind.
+beforeAll(clearAuthTables);
+afterEach(clearAuthTables);
 
 describe('sessions', () => {
   it('stores only the hash of the token', async () => {

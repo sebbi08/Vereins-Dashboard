@@ -1,11 +1,11 @@
 import supertest from 'supertest';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { defaultCollectionDate } from '../../../../shared/src/sepa';
-import { createApp } from '../../app';
 import { initializeApp } from '../../init';
 import { prisma } from '../../prismaClient';
 import { todayAsCalendarDayString } from '../../services/requestParsing';
 import { buildDirectDebitXml } from '../../services/sepaDirectDebit';
+import { createTestApp, signedInAgent } from './authHelpers';
 import { useCleanDatabase } from './helpers';
 
 vi.mock('../../services/sepaDirectDebit', async (importOriginal) => {
@@ -17,7 +17,7 @@ let request: ReturnType<typeof supertest>;
 
 beforeAll(async () => {
   await initializeApp();
-  request = supertest(createApp());
+  request = await signedInAgent(createTestApp());
 });
 
 useCleanDatabase();

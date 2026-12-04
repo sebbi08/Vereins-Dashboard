@@ -1,16 +1,16 @@
 import supertest from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createApp } from '../../app';
 import { initializeApp } from '../../init';
 import { prisma } from '../../prismaClient';
 import { DEFAULT_INSTRUCTOR_INVOICE_TEMPLATE } from '../../../../shared/src/instructorInvoiceText';
+import { createTestApp, signedInAgent } from './authHelpers';
 import { cleanDatabase, useCleanDatabase } from './helpers';
 
 let request: ReturnType<typeof supertest>;
 
 beforeAll(async () => {
   await initializeApp();
-  request = supertest(createApp());
+  request = await signedInAgent(createTestApp());
 });
 
 useCleanDatabase();
@@ -49,7 +49,9 @@ describe('POST /api/e2e/reset', () => {
       data: { recipientId: recipient.id, hourlyRateCents: 1200, months: 6, timeBlocks: '[]' },
     });
 
-    const res = await request.post('/api/e2e/reset');
+    const res = await supertest(createTestApp()).post('/api/e2e/reset');
+    // The reset also deleted the session of the agent.
+    request = await signedInAgent(createTestApp());
 
     expect(res.status).toBe(200);
     expect(await prisma.instructor.count()).toBe(0);

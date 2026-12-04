@@ -1,5 +1,6 @@
 import express from 'express';
 import { readAuthConfig } from './auth/config.js';
+import { authenticate } from './auth/middleware.js';
 import { createOidcClient } from './auth/oidc.js';
 import type { AuthDeps } from './auth/types.js';
 import { errorHandler } from './errorHandler.js';
@@ -41,8 +42,12 @@ export function createApp(options: { auth?: AuthDeps } = {}) {
   app.use('/api/invoice-payment/match', express.json({ limit: '2mb' }));
   app.use(express.json());
   if (e2eResetEnabled()) app.use('/api/e2e', e2eResetRouter);
+  app.get('/api/health', (_req, res) => {
+    res.json({ status: 'ok' });
+  });
   app.use('/api/auth', createAuthRouter(auth));
-  app.use('/api', router);
+  // Everything else under /api needs a session; API_MOUNTS adds the areas per router.
+  app.use('/api', authenticate(auth), router);
   app.use(errorHandler);
   return app;
 }

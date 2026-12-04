@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../app';
 import { initializeApp } from '../../init';
 import { prisma } from '../../prismaClient';
+import { createTestApp, signedInAgent } from './authHelpers';
 import { useCleanDatabase } from './helpers';
 
 beforeAll(async () => {
@@ -32,7 +33,9 @@ describe('POST /api/e2e/reset', () => {
     vi.stubEnv('E2E_RESET_ENABLED', '');
     await createRecipient();
 
-    const res = await supertest(createApp()).post('/api/e2e/reset');
+    // Signed in, so the 404 is the missing route and not the missing session
+    const agent = await signedInAgent(createTestApp());
+    const res = await agent.post('/api/e2e/reset');
 
     expect(res.status).toBe(404);
     expect(await prisma.invoiceRecipient.count()).toBe(1);
@@ -43,9 +46,10 @@ describe('POST /api/e2e/reset', () => {
     vi.stubEnv('NODE_ENV', 'production');
     await createRecipient();
 
-    // createApp() alone would refuse production without the OIDC settings
-    const app = createApp({ auth: { config: null, oidc: null } });
-    const res = await supertest(app).post('/api/e2e/reset');
+    // createApp() alone would refuse production without the OIDC settings. Signed in, so the
+    // 404 is the missing route and not the missing session.
+    const agent = await signedInAgent(createTestApp());
+    const res = await agent.post('/api/e2e/reset');
 
     expect(res.status).toBe(404);
     expect(await prisma.invoiceRecipient.count()).toBe(1);

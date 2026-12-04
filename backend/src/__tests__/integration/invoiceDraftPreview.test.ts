@@ -5,16 +5,16 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 const { previewMock } = vi.hoisted(() => ({ previewMock: vi.fn() }));
 vi.mock('../../services/invoicePreview', () => ({ generateInvoicePreview: previewMock }));
 
-import { createApp } from '../../app';
 import { initializeApp } from '../../init';
 import { prisma } from '../../prismaClient';
+import { createTestApp, signedInAgent } from './authHelpers';
 import { useCleanDatabase } from './helpers';
 
 let request: ReturnType<typeof supertest>;
 
 beforeAll(async () => {
   await initializeApp();
-  request = supertest(createApp());
+  request = await signedInAgent(createTestApp());
 });
 
 useCleanDatabase();

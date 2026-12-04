@@ -10,6 +10,8 @@ let provider: Awaited<ReturnType<typeof startMockProvider>>;
 let request: ReturnType<typeof supertest>;
 
 beforeAll(async () => {
+  // Other files leave the sessions of their signed-in agents behind.
+  await prisma.session.deleteMany();
   provider = await startMockProvider();
   const config = testAuthConfig(provider.issuer);
   request = supertest(createApp({ auth: { config, oidc: createOidcClient(config) } }));

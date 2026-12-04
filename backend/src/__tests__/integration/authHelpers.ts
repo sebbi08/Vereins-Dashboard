@@ -1,5 +1,10 @@
+import { randomUUID } from 'crypto';
+import type { Express } from 'express';
 import { Events, OAuth2Server } from 'oauth2-mock-server';
+import supertest from 'supertest';
+import { createApp } from '../../app';
 import type { AuthConfig } from '../../auth/config';
+import { createSession } from '../../auth/sessions';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -48,4 +53,25 @@ export function testAuthConfig(issuer: string, overrides: Partial<AuthConfig> = 
     groupsRecheckMs: 15 * 60 * 1000,
     ...overrides,
   };
+}
+
+/** The app as integration tests use it: login configured, no provider (sessions are seeded). */
+export function createTestApp(): Express {
+  return createApp({ auth: { config: testAuthConfig('http://oidc.invalid'), oidc: null } });
+}
+
+/**
+ * An agent that sends the cookie of a real session row for a user in `groups` (default: the
+ * admin group, i.e. every area) with every request.
+ */
+export async function signedInAgent(
+  app: Express,
+  groups: string[] = ['admin'],
+): Promise<ReturnType<typeof supertest.agent>> {
+  const { token } = await createSession(
+    { subject: `test-${randomUUID()}`, username: 'tester', displayName: 'Test User', groups },
+    {},
+  );
+  const { cookieName } = testAuthConfig('http://oidc.invalid');
+  return supertest.agent(app).set('Cookie', `${cookieName}=${token}`);
 }

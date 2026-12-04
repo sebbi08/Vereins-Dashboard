@@ -3,10 +3,10 @@ import path from 'path';
 import supertest from 'supertest';
 import { fileURLToPath } from 'url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createApp } from '../../app';
 import { TEMPLATES_DIR } from '../../config';
 import { initializeApp } from '../../init';
 import { prisma } from '../../prismaClient';
+import { createTestApp, signedInAgent } from './authHelpers';
 import { useCleanDatabase } from './helpers';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -16,7 +16,7 @@ let request: ReturnType<typeof supertest>;
 
 beforeAll(async () => {
   await initializeApp();
-  request = supertest(createApp());
+  request = await signedInAgent(createTestApp());
 });
 
 useCleanDatabase();
