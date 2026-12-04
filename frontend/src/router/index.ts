@@ -1,5 +1,5 @@
 import HomeView from '@/views/HomeView.vue';
-import { useAuthStore } from '@/stores/auth';
+import { loginUrl, useAuthStore } from '@/stores/auth';
 import type { AreaKey } from 'shared';
 import { createRouter, createWebHistory } from 'vue-router';
 
@@ -135,8 +135,14 @@ const router = createRouter({
 });
 
 router.beforeEach((to) => {
+  const auth = useAuthStore();
+  // Only /signed-out boots without a session; any other page needs the login first.
+  if (!auth.user && !to.meta.public) {
+    window.location.assign(loginUrl(to.fullPath));
+    return false;
+  }
   const area = to.meta.area;
-  if (area && !useAuthStore().hasArea(area)) return { name: 'home', query: { denied: '1' } };
+  if (area && !auth.hasArea(area)) return { name: 'home', query: { denied: '1' } };
   return true;
 });
 

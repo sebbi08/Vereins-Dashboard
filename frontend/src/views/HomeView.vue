@@ -82,11 +82,11 @@ const visibleTiles = computed(() =>
     <Message v-if="route.query.denied" severity="warn" data-testid="denied">
       You don't have access to that page.
     </Message>
-    <Message v-if="auth.areas.length === 0" severity="info" data-testid="no-access">
+    <Message v-if="auth.user && auth.areas.length === 0" severity="info" data-testid="no-access">
       <p class="no-access__line">You don't have access to any area yet — ask an admin.</p>
       <p class="no-access__line">
-        Signed in as {{ auth.user?.name }} ({{ auth.user?.username }}). Your groups:
-        {{ auth.user?.groups.length ? auth.user.groups.join(', ') : 'none' }}
+        Signed in as {{ auth.user.name }} ({{ auth.user.username }}). Your groups:
+        {{ auth.user.groups.length ? auth.user.groups.join(', ') : 'none' }}
       </p>
     </Message>
     <div class="tiles">

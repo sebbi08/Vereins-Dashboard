@@ -9,6 +9,19 @@ import { useAuthStore } from '../stores/auth';
 import { ALL_AREAS, authPinia } from './helpers/auth';
 import { withPrimeVue } from './helpers/primeVue';
 
+const { confirmAction, hasUnsavedChanges, discardUnsavedChanges } = vi.hoisted(() => ({
+  confirmAction: vi.fn(),
+  hasUnsavedChanges: vi.fn(() => false),
+  discardUnsavedChanges: vi.fn(),
+}));
+vi.mock('../composables/useConfirmAction', () => ({
+  useConfirmAction: () => ({ confirmAction }),
+}));
+vi.mock('../composables/useUnsavedChangesGuard', () => ({
+  hasUnsavedChanges,
+  discardUnsavedChanges,
+}));
+
 const Blank = { template: '<div />' };
 
 function makeRouter(): Router {
@@ -18,6 +31,7 @@ function makeRouter(): Router {
       ...NAV_ITEMS.map((item) => ({ path: item.route, component: Blank })),
       { path: '/invoice/:id', component: Blank },
       { path: '/invoice/draft/:draftId', component: Blank },
+      { path: '/signed-out', component: Blank },
     ],
   });
 }
@@ -26,8 +40,10 @@ async function mountAt(
   path: string,
   props: Record<string, unknown> = {},
   areas: AreaKey[] = ALL_AREAS,
+  signedIn = true,
 ) {
   const pinia = authPinia(areas);
+  if (!signedIn) useAuthStore().user = null;
   const router = makeRouter();
   await router.push(path);
   await router.isReady();
@@ -66,6 +82,9 @@ describe('visibleNavItems', () => {
 describe('AppSidebar', () => {
   beforeEach(() => {
     localStorage.clear();
+    confirmAction.mockReset();
+    hasUnsavedChanges.mockReset().mockReturnValue(false);
+    discardUnsavedChanges.mockReset();
   });
 
   afterEach(() => {
@@ -151,6 +170,54 @@ describe('AppSidebar', () => {
     expect(wrapper.text()).toContain('Anna Beispiel');
     await wrapper.find('[data-testid="sign-out"]').trigger('click');
     expect(logout).toHaveBeenCalled();
+  });
+
+  it('asks before signing out with unsaved changes and stays when the user keeps editing', async () => {
+    const { wrapper } = await mountAt('/');
+    const logout = vi.spyOn(useAuthStore(), 'logout').mockResolvedValue();
+    hasUnsavedChanges.mockReturnValue(true);
+    confirmAction.mockResolvedValue(false);
+
+    await wrapper.find('[data-testid="sign-out"]').trigger('click');
+    await flushPromises();
+
+    expect(confirmAction).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('unsaved changes') }),
+    );
+    expect(discardUnsavedChanges).not.toHaveBeenCalled();
+    expect(logout).not.toHaveBeenCalled();
+  });
+
+  it('signs out with unsaved changes once the user discards them', async () => {
+    const { wrapper } = await mountAt('/');
+    const logout = vi.spyOn(useAuthStore(), 'logout').mockResolvedValue();
+    hasUnsavedChanges.mockReturnValue(true);
+    confirmAction.mockResolvedValue(true);
+
+    await wrapper.find('[data-testid="sign-out"]').trigger('click');
+    await flushPromises();
+
+    expect(discardUnsavedChanges).toHaveBeenCalled();
+    expect(logout).toHaveBeenCalled();
+  });
+
+  it('signs out without asking when nothing is unsaved', async () => {
+    const { wrapper } = await mountAt('/');
+    const logout = vi.spyOn(useAuthStore(), 'logout').mockResolvedValue();
+
+    await wrapper.find('[data-testid="sign-out"]').trigger('click');
+    await flushPromises();
+
+    expect(confirmAction).not.toHaveBeenCalled();
+    expect(logout).toHaveBeenCalled();
+  });
+
+  it('hides the navigation without a signed-in user', async () => {
+    const { wrapper } = await mountAt('/signed-out', {}, [], false);
+    expect(wrapper.find('nav').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="nav-dashboard"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="sign-out"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="theme-toggle"]').exists()).toBe(true);
   });
 
   it('can hide the brand', async () => {

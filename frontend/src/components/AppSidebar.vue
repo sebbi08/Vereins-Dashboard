@@ -4,7 +4,9 @@ import Menu from 'primevue/menu';
 import SelectButton from 'primevue/selectbutton';
 import { computed } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
+import { useConfirmAction } from '../composables/useConfirmAction';
 import { type ThemeMode, useThemeMode } from '../composables/useThemeMode';
+import { discardUnsavedChanges, hasUnsavedChanges } from '../composables/useUnsavedChangesGuard';
 import { useAuthStore } from '../stores/auth';
 import { activeNavKey, visibleNavItems } from './navItems';
 
@@ -14,6 +16,24 @@ const route = useRoute();
 const auth = useAuthStore();
 const navItems = computed(() => visibleNavItems(auth.areas));
 const activeKey = computed(() => activeNavKey(route.path, navItems.value));
+
+const { confirmAction } = useConfirmAction();
+
+async function signOut() {
+  if (hasUnsavedChanges()) {
+    const discard = await confirmAction({
+      message: 'You have unsaved changes. Sign out and discard them?',
+      header: 'Unsaved changes',
+      acceptLabel: 'Discard and sign out',
+      rejectLabel: 'Keep editing',
+      danger: true,
+    });
+    if (!discard) return;
+    // Else the browser would ask again when the page goes to the provider's logout
+    discardUnsavedChanges();
+  }
+  await auth.logout();
+}
 
 const { mode, setMode } = useThemeMode();
 const themeOptions: { label: string; value: ThemeMode; icon: string }[] = [
@@ -29,7 +49,7 @@ const appVersion = import.meta.env.VITE_APP_VERSION;
   <div class="app-nav">
     <h1 v-if="showBrand" class="app-nav__brand">MV Dashboard</h1>
 
-    <nav aria-label="Main navigation">
+    <nav v-if="auth.user" aria-label="Main navigation">
       <Menu :model="navItems" class="app-nav__menu" aria-label="Main navigation menu">
         <template #item="{ item, props }">
           <RouterLink v-slot="{ href, navigate }" :to="item.route" custom>
@@ -63,7 +83,7 @@ const appVersion = import.meta.env.VITE_APP_VERSION;
           size="small"
           text
           data-testid="sign-out"
-          @click="auth.logout()"
+          @click="signOut"
         />
       </div>
       <SelectButton

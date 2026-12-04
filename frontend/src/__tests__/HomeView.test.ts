@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
+import { useAuthStore } from '../stores/auth';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import type { AreaKey } from 'shared';
 import { NAV_ITEMS } from '../components/navItems';
@@ -7,8 +8,9 @@ import HomeView from '../views/HomeView.vue';
 import { ALL_AREAS, authPinia } from './helpers/auth';
 import { withPrimeVue } from './helpers/primeVue';
 
-async function mountHome(areas: AreaKey[] = ALL_AREAS, query = '') {
+async function mountHome(areas: AreaKey[] = ALL_AREAS, query = '', signedIn = true) {
   const pinia = authPinia(areas);
+  if (!signedIn) useAuthStore().user = null;
   const router = createRouter({
     history: createMemoryHistory(),
     routes: NAV_ITEMS.map((item) => ({ path: item.route, component: { template: '<div />' } })),
@@ -92,5 +94,10 @@ describe('HomeView', () => {
     expect(box.text()).toContain("You don't have access to any area yet — ask an admin.");
     expect(box.text()).toContain('Signed in as Anna Beispiel (anna). Your groups: vorstand');
     expect(wrapper.findAll('h3.tile__title')).toHaveLength(0);
+  });
+
+  it('shows no access notice without a signed-in user', async () => {
+    const wrapper = await mountHome([], '', false);
+    expect(wrapper.find('[data-testid="no-access"]').exists()).toBe(false);
   });
 });

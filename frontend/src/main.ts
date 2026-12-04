@@ -35,7 +35,8 @@ async function boot() {
   app.mount('#app');
 }
 
-boot().catch(() => {
+boot().catch((err: unknown) => {
+  console.error('The app could not be loaded:', err);
   document.getElementById('app')!.textContent =
     'The app could not be loaded. Please reload the page.';
 });

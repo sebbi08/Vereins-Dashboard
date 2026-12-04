@@ -2,7 +2,11 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, ref } from 'vue';
 import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router';
-import { useUnsavedChangesGuard } from '../composables/useUnsavedChangesGuard';
+import {
+  discardUnsavedChanges,
+  hasUnsavedChanges,
+  useUnsavedChangesGuard,
+} from '../composables/useUnsavedChangesGuard';
 
 const { confirmAction } = vi.hoisted(() => ({ confirmAction: vi.fn() }));
 vi.mock('../composables/useConfirmAction', () => ({
@@ -103,5 +107,30 @@ describe('useUnsavedChangesGuard', () => {
 
     wrapper.unmount();
     expect(beforeUnload().defaultPrevented).toBe(false);
+  });
+
+  it('reports unsaved changes of the mounted forms', async () => {
+    expect(hasUnsavedChanges()).toBe(false);
+    const wrapper = await mountApp();
+    expect(hasUnsavedChanges()).toBe(false);
+
+    dirty.value = true;
+    expect(hasUnsavedChanges()).toBe(true);
+
+    wrapper.unmount();
+    expect(hasUnsavedChanges()).toBe(false);
+  });
+
+  it('lets a dirty form go without asking after discardUnsavedChanges()', async () => {
+    await mountApp();
+    dirty.value = true;
+
+    discardUnsavedChanges();
+
+    expect(hasUnsavedChanges()).toBe(false);
+    expect(beforeUnload().defaultPrevented).toBe(false);
+    await router.push('/other');
+    expect(confirmAction).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.path).toBe('/other');
   });
 });

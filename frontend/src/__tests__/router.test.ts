@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import router from '../router';
+import { loginUrl } from '../stores/auth';
 import { authPinia } from './helpers/auth';
 
 describe('router', () => {
@@ -49,6 +51,51 @@ describe('router', () => {
       authPinia([]);
       await router.push('/signed-out');
       expect(router.currentRoute.value.name).toBe('signed-out');
+    });
+
+    describe('without a session', () => {
+      const assign = vi.fn();
+
+      afterEach(() => {
+        assign.mockReset();
+        vi.unstubAllGlobals();
+      });
+
+      it('sends the browser to the login with the target as return address', async () => {
+        authPinia([]);
+        await router.push('/signed-out');
+        setActivePinia(createPinia());
+        vi.stubGlobal('location', { ...window.location, assign });
+
+        await router.push('/invoice/new?x=1');
+
+        expect(assign).toHaveBeenCalledWith(loginUrl('/invoice/new?x=1'));
+        expect(router.currentRoute.value.name).toBe('signed-out');
+      });
+
+      it('sends the dashboard to the login too', async () => {
+        authPinia([]);
+        await router.push('/signed-out');
+        setActivePinia(createPinia());
+        vi.stubGlobal('location', { ...window.location, assign });
+
+        await router.push('/');
+
+        expect(assign).toHaveBeenCalledWith(loginUrl('/'));
+        expect(router.currentRoute.value.name).toBe('signed-out');
+      });
+
+      it('opens /signed-out', async () => {
+        authPinia(['invoice']);
+        await router.push('/invoice');
+        setActivePinia(createPinia());
+        vi.stubGlobal('location', { ...window.location, assign });
+
+        await router.push('/signed-out?error=login-failed');
+
+        expect(assign).not.toHaveBeenCalled();
+        expect(router.currentRoute.value.name).toBe('signed-out');
+      });
     });
 
     it('gives every route except home, not-found and signed-out an area', () => {
