@@ -16,7 +16,17 @@ services:
       NODE_ENV: development
       # Local test stack only: lets the e2e suite wipe this stack's data. Never set in production.
       E2E_RESET_ENABLED: 'true'
+      # Login through the mock provider below (docs/AUTHENTICATION.md). The browser must reach it
+      # under the same name: the e2e Chrome maps oidc-mock to 127.0.0.1, a normal browser needs a
+      # hosts entry "127.0.0.1 oidc-mock".
+      OIDC_ISSUER: http://oidc-mock:8090/nextcloud
+      OIDC_CLIENT_ID: mv-dashboard
+      OIDC_CLIENT_SECRET: dev-secret
+      APP_BASE_URL: http://localhost:5173
     command: npm run dev --workspace=backend
+    depends_on:
+      oidc-mock:
+        condition: service_started
     healthcheck:
       test: ['CMD', 'curl', '-f', 'http://localhost:3000/api/health']
       interval: 2s
@@ -46,3 +56,14 @@ services:
       timeout: 5s
       retries: 30
       start_period: 3s
+
+  # Mock OpenID Connect provider standing in for Nextcloud: its login page takes any username and
+  # a claims JSON such as {"groups": ["admin"]}. It names itself after the Host it is called by,
+  # so the backend and the browser must both call it as oidc-mock:8090.
+  oidc-mock:
+    image: ghcr.io/navikt/mock-oauth2-server:7.0.2
+    ports:
+      - '8090:8090'
+    environment:
+      SERVER_PORT: 8090
+      JSON_CONFIG: '{"interactiveLogin":true}'

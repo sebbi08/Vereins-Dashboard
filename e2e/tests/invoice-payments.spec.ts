@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { BACKEND_URL, uploadInvoiceTemplate } from './helpers';
+import { apiFetch, uploadInvoiceTemplate } from './helpers';
 
 /** A synthetic bank export as the bank writes it: UTF-16 LE with BOM, CRLF, semicolons. */
 function writeBookingFile(lines: string[]): string {
@@ -20,7 +20,7 @@ async function acceptConfirm(label: string) {
 
 /** An invoice over 59,50 € for the payer of the booking file; answers its id. */
 async function createInvoice(title: string): Promise<number> {
-  const res = await fetch(`${BACKEND_URL}/api/invoice`, {
+  const res = await apiFetch(`/api/invoice`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

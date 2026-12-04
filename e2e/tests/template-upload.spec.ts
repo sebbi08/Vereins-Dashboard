@@ -1,4 +1,5 @@
 import path from 'path';
+import { apiFetch } from './helpers';
 
 const FIXTURES_DIR = path.resolve(__dirname, '..', 'fixture');
 
@@ -50,10 +51,7 @@ async function uploadDocxAndSave(accept: string, file: string, modalTitle: strin
 }
 
 async function verifyTemplateInBackend(typ: string) {
-  const templates = await browser.execute(async () => {
-    const res = await fetch('/api/templates');
-    return res.json();
-  });
+  const templates = await (await apiFetch('/api/templates')).json();
 
   const found = (templates as Array<{ type: string; fileName: string; active: boolean }>).some(
     (v) => v.type === typ && v.active,
@@ -62,12 +60,9 @@ async function verifyTemplateInBackend(typ: string) {
   expect(found).toBe(true);
 
   // Verify the download endpoint returns the file
-  const downloadStatus = await browser.execute(async (t: string) => {
-    const res = await fetch(`/api/templates/${t}/download`);
-    return res.status;
-  }, typ);
+  const download = await apiFetch(`/api/templates/${typ}/download`);
 
-  expect(downloadStatus).toBe(200);
+  expect(download.status).toBe(200);
 }
 
 async function verifyVersionDisplayed() {

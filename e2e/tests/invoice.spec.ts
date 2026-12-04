@@ -1,4 +1,4 @@
-import { BACKEND_URL, uploadInvoiceTemplate } from './helpers';
+import { apiFetch, uploadInvoiceTemplate } from './helpers';
 
 describe('Invoice list', () => {
   beforeEach(async () => {
@@ -46,7 +46,7 @@ describe('Create Invoice', () => {
   it('creates a new invoice via API', async function () {
     this.timeout(30000);
 
-    const res = await fetch(`${BACKEND_URL}/api/invoice`, {
+    const res = await apiFetch(`/api/invoice`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -98,7 +98,7 @@ describe('Create Invoice Revision', () => {
     await uploadInvoiceTemplate();
 
     // Create an invoice via API so we have one to revise
-    const res = await fetch(`${BACKEND_URL}/api/invoice`, {
+    const res = await apiFetch(`/api/invoice`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -134,7 +134,7 @@ describe('Create Invoice Revision', () => {
   it('creates a new revision via API', async function () {
     this.timeout(30000);
 
-    const res = await fetch(`${BACKEND_URL}/api/invoice/${invoiceId}/revision`, {
+    const res = await apiFetch(`/api/invoice/${invoiceId}/revision`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

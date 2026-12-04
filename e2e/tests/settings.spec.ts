@@ -1,3 +1,5 @@
+import { apiFetch } from './helpers';
+
 describe('Settings', () => {
   beforeEach(async () => {
     await browser.url('/donation-receipt/settings');
@@ -70,5 +72,30 @@ describe('Settings', () => {
       timeout: 10000,
       timeoutMsg: 'Success toast did not appear',
     });
+  });
+});
+
+describe('Administration: email server (SMTP)', () => {
+  it('saves the SMTP settings on the admin page', async () => {
+    const preset = await apiFetch('/api/admin/smtp', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ smtpHost: 'smtp.before.example' }),
+    });
+    expect(preset.status).toBe(200);
+
+    await browser.url('/admin');
+    const host = await $('#smtp-host');
+    // The stored value shows once the form has loaded
+    await expect(host).toHaveValue('smtp.before.example');
+    await host.setValue('smtp.example.org');
+    await $('[data-testid="save-smtp"]').click();
+
+    await browser.waitUntil(
+      async () => (await $('body').getText()).includes('SMTP settings saved'),
+      { timeoutMsg: 'Success toast did not appear' },
+    );
+    const saved = await (await apiFetch('/api/admin/smtp')).json();
+    expect(saved.smtpHost).toBe('smtp.example.org');
   });
 });

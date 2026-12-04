@@ -71,18 +71,40 @@ jobs:
           npm run build --workspace=shared
           npm run build --workspace=frontend
 
+      # Stands in for Nextcloud: the specs sign in on its login page with any username and groups.
+      # It names itself after the Host it is called by, so browser and backend both use localhost.
+      - name: Start the mock OIDC provider
+        run: |
+          docker run -d --name oidc-mock -p 8094:8094 -e SERVER_PORT=8094 \
+            -e JSON_CONFIG='{"interactiveLogin":true}' ghcr.io/navikt/mock-oauth2-server:7.0.2
+
       # Throwaway backend + production frontend; every spec resets this backend's data
       - name: Start servers
         run: |
           PORT=3996 DATABASE_URL="file:${RUNNER_TEMP}/e2e.sqlite" DATA_DIR="${RUNNER_TEMP}/e2e-data" \
             E2E_RESET_ENABLED=true \
+            OIDC_ISSUER=http://localhost:8094/nextcloud OIDC_CLIENT_ID=mv-dashboard \
+            OIDC_CLIENT_SECRET=dev-secret APP_BASE_URL=http://localhost:5179 \
             nohup npm run dev --workspace=backend > "${RUNNER_TEMP}/backend.log" 2>&1 &
           VITE_API_TARGET=http://localhost:3996 \
             nohup npx --workspace=frontend vite preview --port 5179 --strictPort > "${RUNNER_TEMP}/frontend.log" 2>&1 &
 
+      - name: Wait for the mock OIDC provider
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://localhost:8094/nextcloud/.well-known/openid-configuration; then exit 0; fi
+            sleep 1
+          done
+          echo "::error::The mock OIDC provider did not start"
+          exit 1
+
       - name: E2E tests
         working-directory: e2e
         run: npx wdio run wdio.conf.ts
+
+      - name: Collect mock OIDC provider logs
+        if: failure()
+        run: docker logs oidc-mock > "${RUNNER_TEMP}/oidc-mock.log" 2>&1 || true
 
       - name: Upload server logs
         if: failure()
@@ -92,6 +114,7 @@ jobs:
           path: |
             ${{ runner.temp }}/backend.log
             ${{ runner.temp }}/frontend.log
+            ${{ runner.temp }}/oidc-mock.log
 
   # Builds the production image and starts it, so a broken Dockerfile fails CI before a release
   # (the release workflow only runs for commits whose CI run succeeded).
@@ -109,7 +132,11 @@ jobs:
         run: |
           mkdir -p "${RUNNER_TEMP}/data"
           chmod 777 "${RUNNER_TEMP}/data"
+          # Dummy login settings: production refuses to start without them (startup never contacts
+          # the provider)
           docker run --detach --name mv-dashboard -p 3995:3000 \
+            -e OIDC_ISSUER=https://cloud.invalid -e OIDC_CLIENT_ID=ci -e OIDC_CLIENT_SECRET=ci \
+            -e APP_BASE_URL=https://app.invalid \
             -v "${RUNNER_TEMP}/data:/app/data" mv-dashboard:ci
 
       - name: Wait for the health check
@@ -131,6 +158,9 @@ jobs:
             'find /usr/share/fonts -iname "*carlito*" | grep -q . && find /usr/share/fonts -iname "*liberation*" | grep -q .' \
             || { echo "::error::Template fonts are missing in the image"; exit 1; }
           docker exec mv-dashboard sh -c 'libreoffice --version'
+          status=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3995/api/invoice)
+          test "$status" = 401 \
+            || { echo "::error::The API answered $status without a session (expected 401)"; exit 1; }
 
       - name: Container logs
         if: always()

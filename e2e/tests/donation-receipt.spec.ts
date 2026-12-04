@@ -1,4 +1,4 @@
-import { uploadReceiptTemplate } from './helpers';
+import { apiFetch, uploadReceiptTemplate } from './helpers';
 
 describe('Donation Receipts list', () => {
   beforeEach(async () => {
@@ -51,38 +51,36 @@ describe('Create Donation Receipt', () => {
   it('creates a new donation receipt via API', async function () {
     this.timeout(60000);
 
-    const result = await browser.execute(async () => {
-      const res = await fetch('/api/donation-receipt', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          inputs: {
-            name: 'E2E Testspender',
-            street: 'Teststraße 42',
-            city: 'Teststadt',
-            letterSalutation: 'Sehr geehrte Damen und Herren',
-            addressSalutation: '',
-            donationAmountCents: 10000,
-            donationDate: '2025-06-15',
-            withCoverLetter: false,
-            treasurer: 'E2E Kassenwart',
-            charitablePurpose: 'Förderung des E2E-Tests',
-            taxOfficeName: 'Finanzamt Teststadt',
-            taxNumber: '123/456/789',
-            exemptionDate: '2024-01-01',
-            assessmentPeriod: '2025',
-          },
-          donorData: {
-            name: 'E2E Testspender',
-            street: 'Teststraße 42',
-            city: 'Teststadt',
-            letterSalutation: 'Sehr geehrte Damen und Herren',
-            addressSalutation: '',
-          },
-        }),
-      });
-      return res.json();
+    const res = await apiFetch('/api/donation-receipt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        inputs: {
+          name: 'E2E Testspender',
+          street: 'Teststraße 42',
+          city: 'Teststadt',
+          letterSalutation: 'Sehr geehrte Damen und Herren',
+          addressSalutation: '',
+          donationAmountCents: 10000,
+          donationDate: '2025-06-15',
+          withCoverLetter: false,
+          treasurer: 'E2E Kassenwart',
+          charitablePurpose: 'Förderung des E2E-Tests',
+          taxOfficeName: 'Finanzamt Teststadt',
+          taxNumber: '123/456/789',
+          exemptionDate: '2024-01-01',
+          assessmentPeriod: '2025',
+        },
+        donorData: {
+          name: 'E2E Testspender',
+          street: 'Teststraße 42',
+          city: 'Teststadt',
+          letterSalutation: 'Sehr geehrte Damen und Herren',
+          addressSalutation: '',
+        },
+      }),
     });
+    const result = await res.json();
 
     expect(result.receiptId).toBeGreaterThan(0);
 
@@ -103,38 +101,36 @@ describe('Create Donation Receipt Revision', () => {
     await uploadReceiptTemplate();
 
     // Create a receipt via API
-    const result = await browser.execute(async () => {
-      const res = await fetch('/api/donation-receipt', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          inputs: {
-            name: 'E2E Revision Base',
-            street: 'Teststraße 42',
-            city: 'Teststadt',
-            letterSalutation: 'Sehr geehrte Damen und Herren',
-            addressSalutation: '',
-            donationAmountCents: 10000,
-            donationDate: '2025-06-15',
-            withCoverLetter: false,
-            treasurer: 'E2E Kassenwart',
-            charitablePurpose: 'Förderung des E2E-Tests',
-            taxOfficeName: 'Finanzamt Teststadt',
-            taxNumber: '123/456/789',
-            exemptionDate: '2024-01-01',
-            assessmentPeriod: '2025',
-          },
-          donorData: {
-            name: 'E2E Revision Base',
-            street: 'Teststraße 42',
-            city: 'Teststadt',
-            letterSalutation: 'Sehr geehrte Damen und Herren',
-            addressSalutation: '',
-          },
-        }),
-      });
-      return res.json();
+    const res = await apiFetch('/api/donation-receipt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        inputs: {
+          name: 'E2E Revision Base',
+          street: 'Teststraße 42',
+          city: 'Teststadt',
+          letterSalutation: 'Sehr geehrte Damen und Herren',
+          addressSalutation: '',
+          donationAmountCents: 10000,
+          donationDate: '2025-06-15',
+          withCoverLetter: false,
+          treasurer: 'E2E Kassenwart',
+          charitablePurpose: 'Förderung des E2E-Tests',
+          taxOfficeName: 'Finanzamt Teststadt',
+          taxNumber: '123/456/789',
+          exemptionDate: '2024-01-01',
+          assessmentPeriod: '2025',
+        },
+        donorData: {
+          name: 'E2E Revision Base',
+          street: 'Teststraße 42',
+          city: 'Teststadt',
+          letterSalutation: 'Sehr geehrte Damen und Herren',
+          addressSalutation: '',
+        },
+      }),
     });
+    const result = await res.json();
     receiptId = result.receiptId;
     expect(receiptId).toBeGreaterThan(0);
   });
@@ -142,31 +138,29 @@ describe('Create Donation Receipt Revision', () => {
   it('creates a new revision via API', async function () {
     this.timeout(60000);
 
-    const result = await browser.execute(async (id) => {
-      const res = await fetch(`/api/donation-receipt/${id}/revision`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          inputs: {
-            name: 'E2E Testspender',
-            street: 'Teststraße 42',
-            city: 'Teststadt',
-            letterSalutation: 'Sehr geehrte Damen und Herren',
-            addressSalutation: '',
-            donationAmountCents: 20000,
-            donationDate: '2025-07-01',
-            withCoverLetter: false,
-            treasurer: 'E2E Kassenwart',
-            charitablePurpose: 'Förderung des E2E-Tests',
-            taxOfficeName: 'Finanzamt Teststadt',
-            taxNumber: '123/456/789',
-            exemptionDate: '2024-01-01',
-            assessmentPeriod: '2025',
-          },
-        }),
-      });
-      return res.json();
-    }, receiptId);
+    const res = await apiFetch(`/api/donation-receipt/${receiptId}/revision`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        inputs: {
+          name: 'E2E Testspender',
+          street: 'Teststraße 42',
+          city: 'Teststadt',
+          letterSalutation: 'Sehr geehrte Damen und Herren',
+          addressSalutation: '',
+          donationAmountCents: 20000,
+          donationDate: '2025-07-01',
+          withCoverLetter: false,
+          treasurer: 'E2E Kassenwart',
+          charitablePurpose: 'Förderung des E2E-Tests',
+          taxOfficeName: 'Finanzamt Teststadt',
+          taxNumber: '123/456/789',
+          exemptionDate: '2024-01-01',
+          assessmentPeriod: '2025',
+        },
+      }),
+    });
+    const result = await res.json();
 
     expect(result.revisionId).toBeGreaterThan(0);
 

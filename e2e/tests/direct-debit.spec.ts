@@ -1,4 +1,4 @@
-import { BACKEND_URL, uploadInvoiceTemplate } from './helpers';
+import { apiFetch, uploadInvoiceTemplate } from './helpers';
 
 async function acceptConfirm(label: string) {
   const accept = await $('.p-confirmdialog').$(`button=${label}`);
@@ -7,7 +7,7 @@ async function acceptConfirm(label: string) {
 }
 
 async function saveCreditor() {
-  const res = await fetch(`${BACKEND_URL}/api/settings/direct-debit`, {
+  const res = await apiFetch(`/api/settings/direct-debit`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -22,7 +22,7 @@ async function saveCreditor() {
 
 /** A direct debit invoice with complete bank details; answers its id. */
 async function createDirectDebitInvoice(): Promise<number> {
-  const res = await fetch(`${BACKEND_URL}/api/invoice`, {
+  const res = await apiFetch(`/api/invoice`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

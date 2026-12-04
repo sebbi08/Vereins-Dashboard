@@ -1,4 +1,4 @@
-import { BACKEND_URL, uploadInvoiceTemplate } from './helpers';
+import { apiFetch, uploadInvoiceTemplate } from './helpers';
 
 async function acceptConfirm(label: string) {
   const accept = await $('.p-confirmdialog').$(`button=${label}`);
@@ -12,7 +12,7 @@ describe('Invoice email text and draft preview', () => {
   before(async function () {
     this.timeout(60000);
     await uploadInvoiceTemplate();
-    const res = await fetch(`${BACKEND_URL}/api/invoice-draft`, {
+    const res = await apiFetch(`/api/invoice-draft`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -56,13 +56,13 @@ describe('Invoice email text and draft preview', () => {
 
   it('answers a preview PDF for the draft without creating an invoice', async function () {
     this.timeout(60000);
-    const res = await fetch(`${BACKEND_URL}/api/invoice-draft/${draftId}/preview`);
+    const res = await apiFetch(`/api/invoice-draft/${draftId}/preview`);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/pdf');
     const pdf = Buffer.from(await res.arrayBuffer());
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
 
-    const invoices = await (await fetch(`${BACKEND_URL}/api/invoice?withCancelled=true`)).json();
+    const invoices = await (await apiFetch(`/api/invoice?withCancelled=true`)).json();
     expect(invoices).toHaveLength(0);
   });
 

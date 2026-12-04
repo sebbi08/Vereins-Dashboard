@@ -1,6 +1,7 @@
 import { Browser, detectBrowserPlatform, install, resolveBuildId } from '@puppeteer/browsers';
 import { spawn, type ChildProcess } from 'child_process';
 import path from 'path';
+import { loginAs } from './tests/helpers';
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const BROWSER_CACHE_DIR = path.join(PROJECT_ROOT, '.browser-cache');
@@ -46,6 +47,9 @@ export const config: WebdriverIO.Config = {
           '--no-sandbox',
           '--disable-dev-shm-usage',
           '--disable-gpu',
+          // The docker-compose stack's mock provider is called oidc-mock by the backend, and the
+          // browser must use the same name (the issuer follows the Host); harmless elsewhere.
+          '--host-resolver-rules=MAP oidc-mock 127.0.0.1',
         ],
       },
       hostname: 'localhost',
@@ -69,7 +73,7 @@ export const config: WebdriverIO.Config = {
     timeout: 60_000,
   },
 
-  // ── before each spec file: reset backend data ────────────────────
+  // ── before each spec file: reset backend data, sign in as admin ──
 
   async before() {
     console.log('\n[E2E] Resetting backend data before spec…');
@@ -82,6 +86,8 @@ export const config: WebdriverIO.Config = {
       console.error('[E2E] Data reset failed:', err);
       throw err;
     }
+    // A member of ADMIN_GROUP may use every area, so the specs run unchanged
+    await loginAs('e2e-admin', ['admin']);
   },
 
   // ── once before all specs: download browsers, wait for servers ────
