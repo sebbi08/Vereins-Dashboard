@@ -2,9 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   createSession,
   deleteExpiredSessions,
+  deleteSession,
+  deleteSessionByToken,
   findSession,
   isExpired,
+  markGroupsChecked,
   touchSession,
+  updateSessionGroups,
 } from '../../auth/sessions';
 import { prisma } from '../../prismaClient';
 
@@ -80,5 +84,53 @@ describe('sessions', () => {
     expect(await deleteExpiredSessions(now, limits)).toBe(1);
     expect(await prisma.session.count()).toBe(1);
     expect(await findSession(token)).not.toBeNull();
+  });
+
+  it('deleteExpiredSessions removes sessions past the absolute limit despite recent activity', async () => {
+    const now = new Date('2026-12-10T08:00:00Z');
+    const { session } = await createSession(user, {}, new Date(now.getTime() - 8 * 24 * HOUR));
+    await prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: now } });
+
+    expect(await deleteExpiredSessions(now, limits)).toBe(1);
+    expect(await prisma.session.count()).toBe(0);
+  });
+
+  it('updateSessionGroups stores groups and refresh token and remembers the groups', async () => {
+    const start = new Date('2026-12-01T08:00:00Z');
+    const later = new Date(start.getTime() + HOUR);
+    const { session, token } = await createSession(user, { refreshToken: 'old' }, start);
+
+    await updateSessionGroups(session.id, ['Neu'], 'new', later);
+
+    const found = await findSession(token);
+    expect(found).toMatchObject({ groups: ['Neu'], refreshToken: 'new' });
+    expect(found?.groupsCheckedAt.getTime()).toBe(later.getTime());
+    const neu = await prisma.authGroup.findUniqueOrThrow({ where: { name: 'Neu' } });
+    expect(neu.lastSeenAt?.getTime()).toBe(later.getTime());
+  });
+
+  it('deleteSessionByToken returns the deleted session, then null', async () => {
+    const { token, session } = await createSession(user, {});
+
+    expect((await deleteSessionByToken(token))?.id).toBe(session.id);
+    expect(await deleteSessionByToken(token)).toBeNull();
+    expect(await prisma.session.count()).toBe(0);
+  });
+
+  it('deleteSession removes the session', async () => {
+    const { session } = await createSession(user, {});
+
+    await deleteSession(session.id);
+
+    expect(await prisma.session.count()).toBe(0);
+  });
+
+  it('group updates tolerate a concurrently deleted session', async () => {
+    const { session } = await createSession(user, {});
+    await deleteSession(session.id);
+    const now = new Date();
+
+    await expect(updateSessionGroups(session.id, ['X'], null, now)).resolves.toBeUndefined();
+    await expect(markGroupsChecked(session.id, now)).resolves.toBeUndefined();
   });
 });

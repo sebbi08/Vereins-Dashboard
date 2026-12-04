@@ -72,7 +72,7 @@ describe('POST /api/e2e/reset', () => {
       },
     });
     await prisma.authGroup.create({ data: { name: 'Vorstand' } });
-    await prisma.areaGrant.create({ data: { groupName: 'Vorstand', area: 'invoices' } });
+    await prisma.areaGrant.create({ data: { groupName: 'Vorstand', area: 'invoice' } });
 
     const res = await supertest(createApp()).post('/api/e2e/reset');
 

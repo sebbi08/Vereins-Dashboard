@@ -70,6 +70,7 @@ export async function createSession(
   now: Date = new Date(),
 ): Promise<{ token: string; session: StoredSession }> {
   const token = randomBytes(32).toString('base64url');
+  await rememberGroups(user.groups, now);
   const row = await prisma.session.create({
     data: {
       tokenHash: hashToken(token),
@@ -84,7 +85,6 @@ export async function createSession(
       lastSeenAt: now,
     },
   });
-  await rememberGroups(user.groups, now);
   return { token, session: toStored(row) };
 }
 
@@ -114,7 +114,7 @@ export async function updateSessionGroups(
   refreshToken: string | null,
   now: Date,
 ): Promise<void> {
-  await prisma.session.update({
+  await prisma.session.updateMany({
     where: { id },
     data: { groups: JSON.stringify(groups), refreshToken, groupsCheckedAt: now },
   });
@@ -122,7 +122,7 @@ export async function updateSessionGroups(
 }
 
 export async function markGroupsChecked(id: number, now: Date): Promise<void> {
-  await prisma.session.update({ where: { id }, data: { groupsCheckedAt: now } });
+  await prisma.session.updateMany({ where: { id }, data: { groupsCheckedAt: now } });
 }
 
 export async function deleteSessionByToken(token: string): Promise<StoredSession | null> {
