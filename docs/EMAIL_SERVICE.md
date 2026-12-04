@@ -6,8 +6,10 @@ How invoices are sent by email. Code: `backend/src/services/emailService.ts`, ro
 
 ## Configuration
 
-All settings live in the database (`SystemSetting` rows), edited on _Invoice settings → Email_
-and read on every send. There are no SMTP environment variables.
+All settings live in the database (`SystemSetting` rows) and are read on every send. There are no
+SMTP environment variables. The SMTP fields are edited on _Administration_ (`GET/PUT
+/api/admin/smtp`, `admin` area); subject, body and test address on _Invoice settings → Email_
+(`GET/PUT /api/email-settings`, `invoice` area).
 
 | Key                | Meaning                                                             |
 | ------------------ | ------------------------------------------------------------------- |

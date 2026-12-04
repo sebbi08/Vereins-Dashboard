@@ -63,7 +63,7 @@ up in the admin table automatically. Each area owns a set of API path prefixes a
 | --- | --- | --- | --- |
 | `invoice` | Invoices | `/invoice/**` (incl. drafts, payment import, direct debit, invoice settings) | `/api/invoice`, `/api/invoice-draft`, `/api/invoice-payment`, `/api/invoice-recipient`, `/api/direct-debit`, `/api/settings/booking-import`, `/api/settings/direct-debit`, `/api/email-settings/mode`, `/api/email-settings/invoice-text`, the new invoice mail settings route (subject, body, test address), `POST /api/email-settings/test`, templates of type `invoice` |
 | `donation-receipt` | Donation receipts | `/donation-receipt/**` (incl. receipt settings) | `/api/donation-receipt`, `/api/donor`, `GET/PUT /api/settings` (treasurer, tax office …), templates of the receipt types |
-| `instructor` | Instructor rent | `/instructor/**` | `/api/instructor` |
+| `instructor` | Instructor rent | `/instructor/**` | `/api/instructor`, incl. `GET /api/instructor/recipients?search=` (recipient search for users without `invoice`) |
 | `admin` | Administration | `/admin/**` (new) | `/api/admin` (new), the SMTP part of the email settings |
 
 Rules:
@@ -113,8 +113,11 @@ account in the app, which is not worth the risk. So:
    short-lived, httpOnly cookie), and redirects to Nextcloud.
 3. The user logs in at Nextcloud (or is already logged in there) and consents once.
 4. Nextcloud redirects to `GET /api/auth/callback`. The backend exchanges the code, validates the
-   ID token, reads `sub`, `preferred_username`, `name`, `email` and `groups`, creates a session and
-   redirects to `returnTo` (only same-origin relative paths are accepted).
+   ID token, reads `sub`, `preferred_username`, `name`, `email` and `groups` (claims the ID token
+   lacks are taken from UserInfo, where Nextcloud's OIDC app 2.x puts them by default), creates a
+   session and redirects to `returnTo` (only same-origin relative paths are accepted). Discovery
+   follows same-origin redirects of the well-known document (Nextcloud's sample nginx config
+   answers it with a 301).
 5. `GET /api/auth/me` returns the user (name, username, groups) and the list of areas they may
    use; the frontend builds navigation and route guards from it.
 6. `POST /api/auth/logout` (POST, so the CSRF guard covers it) deletes the session and answers

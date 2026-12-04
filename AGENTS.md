@@ -21,7 +21,8 @@ rendered to PDF with LibreOffice. The UI is English; numbers and dates use Germa
   (`docker-compose.yml`, the local test stack — not production).
 - **Production**: the image built from `Dockerfile` runs Express on port 3000, serving
   `frontend/dist` and `/api/*`. Data (SQLite database, templates, generated PDFs) lives in the
-  `/app/data` volume. It runs on its own server behind a reverse proxy with authentication.
+  `/app/data` volume. It runs on its own server behind a reverse proxy (TLS, routing); people
+  sign in with their Nextcloud account (see "Authentication").
 
 ## After Every Code Change: Run Verification
 
@@ -92,6 +93,19 @@ Key convention: Recipient/donor fields on the revision form are editable (not re
 - [Recipient Management Workflow](docs/RECIPIENT_MANAGEMENT.md) — How revisions work, in-place updates, and test patterns
 - [Email Service Architecture](docs/EMAIL_SERVICE.md) — Two-endpoint pattern, forceTestAddress design, and validation rules
 
+## Authentication
+
+Login is OpenID Connect against Nextcloud; Nextcloud groups map to areas (`invoice`,
+`donation-receipt`, `instructor`, `admin`). Operator guide: [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md).
+
+- Every `/api` router is mounted with its areas in `backend/src/routes/index.ts` (`apiMounts`); a
+  new router goes into that table. Only health, `/api/auth/*` and `/api/e2e/*` are public.
+- Integration tests call the API as a signed-in user: `signedInAgent(createTestApp())` (from
+  `__tests__/integration/authHelpers.ts`; pass groups to test a user without some area).
+- E2E specs log in through the mock provider (`loginAs`, `logout`, `apiFetch` in
+  `e2e/tests/helpers.ts`); `wdio.conf.ts` signs in as an admin before each spec file.
+- Never add a login bypass (no env flag, no test header, no "dev mode" user).
+
 ## Common Workflows
 
 ### Creating a New Feature
@@ -137,6 +151,9 @@ the backend it talks to. The endpoint only exists when the backend runs with
   Only use it when that is intended.
 - Otherwise run the suite against throwaway servers with their own ports and data dir, as the
   CI `e2e` job does, and point wdio at them with `E2E_BACKEND_URL` / `E2E_FRONTEND_URL`.
+- The specs sign in through a mock OIDC provider: the compose stack has `oidc-mock`; for throwaway
+  servers start your own mock container on a scratch port with the backend's OIDC variables
+  pointing at it, as the CI `e2e` job does (browser and backend must use the same issuer URL).
 - Run backends that render PDFs inside a Docker container (Dockerfile.dev); LibreOffice on the
   host is slow and differs from the images.
 - Stop only the processes or containers you started.
@@ -146,6 +163,10 @@ the backend it talks to. The endpoint only exists when the backend runs with
 - **Dev DB**: SQLite at `./dev-data/db.sqlite`
 - **Docker dev**: `docker-compose.yml` with Dockerfile.dev (LibreOffice and the template fonts)
 - **Node version**: 22+, see `Dockerfile.dev` and root `package.json`
+- **Login env vars**: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `APP_BASE_URL`
+  (required in production), `ADMIN_GROUP` (default `admin`), `TRUST_PROXY`. The compose stack
+  sets them for its `oidc-mock` service; without them outside production login is off and the
+  API answers `401`.
 
 ## Quick Reference
 
