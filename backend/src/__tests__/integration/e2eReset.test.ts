@@ -58,4 +58,27 @@ describe('POST /api/e2e/reset', () => {
     expect(res.status).toBe(200);
     expect(await prisma.invoiceRecipient.count()).toBe(0);
   });
+
+  it('also deletes sessions, groups and grants', async () => {
+    vi.stubEnv('E2E_RESET_ENABLED', 'true');
+    await prisma.session.create({
+      data: {
+        tokenHash: 'h',
+        subject: 's',
+        username: 'u',
+        displayName: 'U',
+        groups: '[]',
+        groupsCheckedAt: new Date(),
+      },
+    });
+    await prisma.authGroup.create({ data: { name: 'Vorstand' } });
+    await prisma.areaGrant.create({ data: { groupName: 'Vorstand', area: 'invoices' } });
+
+    const res = await supertest(createApp()).post('/api/e2e/reset');
+
+    expect(res.status).toBe(200);
+    expect(await prisma.session.count()).toBe(0);
+    expect(await prisma.authGroup.count()).toBe(0);
+    expect(await prisma.areaGrant.count()).toBe(0);
+  });
 });

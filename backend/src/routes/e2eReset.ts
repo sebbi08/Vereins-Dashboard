@@ -36,6 +36,9 @@ e2eResetRouter.post('/reset', async (_req, res) => {
     await prisma.donor.deleteMany();
     await prisma.template.deleteMany();
     await prisma.systemSetting.deleteMany();
+    await prisma.session.deleteMany();
+    await prisma.areaGrant.deleteMany();
+    await prisma.authGroup.deleteMany();
 
     // Clear generated files
     for (const dir of [TEMPLATES_DIR, RECEIPTS_DIR, INVOICES_DIR]) {

@@ -219,3 +219,32 @@ model InstructorInvoiceRequest {
 
   @@unique([instructorId, month])
 }
+
+/// A signed-in browser session. Only the hash of the cookie token is stored.
+model Session {
+  id              Int      @id @default(autoincrement())
+  tokenHash       String   @unique
+  subject         String
+  username        String
+  displayName     String
+  groups          String // JSON array of group names
+  refreshToken    String?
+  idToken         String?
+  groupsCheckedAt DateTime
+  createdAt       DateTime @default(now())
+  lastSeenAt      DateTime @default(now())
+}
+
+/// A Nextcloud group that has been seen at a login or refresh (for the permission settings).
+model AuthGroup {
+  name       String    @id
+  lastSeenAt DateTime?
+}
+
+/// Grants the members of a group access to an area of the app.
+model AreaGrant {
+  groupName String
+  area      String
+
+  @@id([groupName, area])
+}
