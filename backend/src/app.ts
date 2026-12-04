@@ -1,12 +1,34 @@
 import express from 'express';
+import { readAuthConfig } from './auth/config.js';
+import { createOidcClient } from './auth/oidc.js';
+import type { AuthDeps } from './auth/types.js';
 import { errorHandler } from './errorHandler.js';
+import { createAuthRouter } from './routes/auth.js';
 import { e2eResetEnabled, e2eResetRouter } from './routes/e2eReset.js';
 import { router } from './routes/index.js';
 import { sameOriginGuard } from './sameOriginGuard.js';
 
-export function createApp() {
+export type { AuthDeps } from './auth/types.js';
+
+function authDepsFromEnv(): AuthDeps {
+  const config = readAuthConfig(process.env);
+  return { config, oidc: config ? createOidcClient(config) : null };
+}
+
+/** `TRUST_PROXY` as Express expects it: a boolean, a hop count, or addresses/subnets. */
+function trustProxyValue(raw: string): boolean | number | string {
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  if (/^\d+$/.test(raw)) return Number(raw);
+  return raw;
+}
+
+export function createApp(options: { auth?: AuthDeps } = {}) {
+  const auth = options.auth ?? authDepsFromEnv();
   const app = express();
   app.disable('x-powered-by');
+  const trustProxy = process.env.TRUST_PROXY?.trim();
+  if (trustProxy) app.set('trust proxy', trustProxyValue(trustProxy));
   app.use((_req, res, next) => {
     // No framing by other sites (clickjacking on "Send" or "Cancel"); no MIME sniffing.
     res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
@@ -19,6 +41,7 @@ export function createApp() {
   app.use('/api/invoice-payment/match', express.json({ limit: '2mb' }));
   app.use(express.json());
   if (e2eResetEnabled()) app.use('/api/e2e', e2eResetRouter);
+  app.use('/api/auth', createAuthRouter(auth));
   app.use('/api', router);
   app.use(errorHandler);
   return app;

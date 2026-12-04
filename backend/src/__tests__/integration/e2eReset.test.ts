@@ -43,7 +43,9 @@ describe('POST /api/e2e/reset', () => {
     vi.stubEnv('NODE_ENV', 'production');
     await createRecipient();
 
-    const res = await supertest(createApp()).post('/api/e2e/reset');
+    // createApp() alone would refuse production without the OIDC settings
+    const app = createApp({ auth: { config: null, oidc: null } });
+    const res = await supertest(app).post('/api/e2e/reset');
 
     expect(res.status).toBe(404);
     expect(await prisma.invoiceRecipient.count()).toBe(1);
