@@ -13,11 +13,10 @@ import TabPanels from 'primevue/tabpanels';
 import Tabs from 'primevue/tabs';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
-import ToggleSwitch from 'primevue/toggleswitch';
 import {
   bankDetailsComplete,
   type DirectDebitCreditor,
-  type EmailSettings,
+  type InvoiceEmailSettings,
   type InvoiceRecipientDto,
   type TemplateDto,
 } from 'shared';
@@ -64,12 +63,7 @@ async function onTemplateUploaded() {
 }
 
 // ── Email ─────────────────────────────
-const emailSettings = ref<EmailSettings>({
-  smtpHost: '',
-  smtpPort: '587',
-  smtpUser: '',
-  smtpPassword: '',
-  smtpSecure: 'false',
+const emailSettings = ref<InvoiceEmailSettings>({
   emailSubject: '',
   emailBody: '',
   emailTestAddress: '',
@@ -308,54 +302,6 @@ onMounted(() => {
             <Message v-if="emailLoadFailed" severity="error" data-testid="email-load-error">
               Email settings could not be loaded. Reload the page to try again.
             </Message>
-            <div class="grid-2">
-              <div class="field">
-                <label for="smtp-host">SMTP Host</label>
-                <InputText
-                  id="smtp-host"
-                  v-model="emailSettings.smtpHost"
-                  placeholder="smtp.example.com"
-                  fluid
-                />
-              </div>
-              <div class="field">
-                <label for="smtp-port">SMTP Port</label>
-                <InputText
-                  id="smtp-port"
-                  v-model="emailSettings.smtpPort"
-                  placeholder="587"
-                  fluid
-                />
-              </div>
-              <div class="field">
-                <label for="smtp-user">SMTP User</label>
-                <InputText
-                  id="smtp-user"
-                  v-model="emailSettings.smtpUser"
-                  placeholder="user@example.com"
-                  fluid
-                />
-              </div>
-              <div class="field">
-                <label for="smtp-password">SMTP Password</label>
-                <InputText
-                  id="smtp-password"
-                  v-model="emailSettings.smtpPassword"
-                  type="password"
-                  autocomplete="new-password"
-                  fluid
-                />
-              </div>
-            </div>
-            <div class="row gap-sm">
-              <ToggleSwitch
-                v-model="emailSettings.smtpSecure"
-                input-id="smtp-secure"
-                true-value="true"
-                false-value="false"
-              />
-              <label for="smtp-secure">Use TLS (Secure)</label>
-            </div>
             <div class="field">
               <label for="email-subject">
                 Email Subject

@@ -111,6 +111,12 @@ const router = createRouter({
       component: () => import('@/views/InstructorFormView.vue'),
     },
     {
+      path: '/admin',
+      name: 'admin',
+      meta: { area: 'admin' },
+      component: () => import('@/views/AdminView.vue'),
+    },
+    {
       path: '/signed-out',
       name: 'signed-out',
       component: () => import('@/views/SignedOutView.vue'),

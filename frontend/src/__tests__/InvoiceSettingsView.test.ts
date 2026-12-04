@@ -1,6 +1,6 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import type { EmailSettings, InvoiceRecipientDto, TemplateDto } from 'shared';
+import type { InvoiceEmailSettings, InvoiceRecipientDto, TemplateDto } from 'shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRoute, useRouter } from 'vue-router';
 import RecipientEditDialog from '../components/RecipientEditDialog.vue';
@@ -21,7 +21,7 @@ vi.mock('../composables/useConfirmAction', () => ({
 }));
 
 interface ViewVM {
-  emailSettings: EmailSettings;
+  emailSettings: InvoiceEmailSettings;
   recipients: InvoiceRecipientDto[];
 }
 
@@ -63,12 +63,7 @@ const recipients: InvoiceRecipientDto[] = [
   },
 ];
 
-const emailSettings: EmailSettings = {
-  smtpHost: 'smtp.example.org',
-  smtpPort: '587',
-  smtpUser: 'user',
-  smtpPassword: 'secret',
-  smtpSecure: 'true',
+const emailSettings: InvoiceEmailSettings = {
   emailSubject: 'Rechnung {number}',
   emailBody: 'Hallo',
   emailTestAddress: 'test@example.org',
@@ -181,18 +176,26 @@ describe('InvoiceSettingsView', () => {
   it('loads and saves the email settings', async () => {
     replies['PUT /api/email-settings'] = { status: 200, body: {} };
     const wrapper = await mountView();
-    expect((wrapper.vm as unknown as ViewVM).emailSettings.smtpHost).toBe('smtp.example.org');
+    expect((wrapper.vm as unknown as ViewVM).emailSettings.emailSubject).toBe('Rechnung {number}');
     expect(wrapper.find('[data-testid="env-mode"]').text()).toBe('DEV');
 
-    await wrapper.find('#smtp-host').setValue('mail.example.org');
+    await wrapper.find('#email-subject').setValue('Neu {number}');
     await wrapper.find('[data-testid="save-email"]').trigger('click');
     await flushPromises();
 
-    expect(bodyOf('PUT /api/email-settings')).toMatchObject({
-      smtpHost: 'mail.example.org',
-      smtpSecure: 'true',
+    expect(bodyOf('PUT /api/email-settings')).toEqual({
+      emailSubject: 'Neu {number}',
+      emailBody: 'Hallo',
+      emailTestAddress: 'test@example.org',
     });
     expect(notify.success).toHaveBeenCalledWith('Email settings saved');
+  });
+
+  it('has no SMTP fields on the email tab', async () => {
+    const wrapper = await mountView();
+    expect(wrapper.find('#smtp-host').exists()).toBe(false);
+    expect(wrapper.find('#smtp-password').exists()).toBe(false);
+    expect(wrapper.find('#smtp-secure').exists()).toBe(false);
   });
 
   it('reports a failed save', async () => {
@@ -352,7 +355,7 @@ describe('InvoiceSettingsView', () => {
     const wrapper = await mountView();
     expect(wrapper.find('[data-testid="test-email"]').attributes('disabled')).toBeUndefined();
 
-    await wrapper.find('#smtp-host').setValue('smtp.neu.example');
+    await wrapper.find('#email-subject').setValue('Neu {number}');
     expect(wrapper.find('[data-testid="test-email"]').attributes('disabled')).toBeDefined();
     expect(wrapper.find('[data-testid="test-email-hint"]').text()).toBe(
       'Save the settings to test them.',
