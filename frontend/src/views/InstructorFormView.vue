@@ -214,7 +214,7 @@ onMounted(async () => {
 
     <form @submit.prevent="save">
       <FormSection title="Recipient">
-        <RecipientPicker v-model="recipient" />
+        <RecipientPicker v-model="recipient" search-url="/api/instructor/recipients" />
         <Message
           v-if="recipientError"
           severity="error"

@@ -9,9 +9,14 @@ import type { InvoiceRecipientDto } from 'shared';
 import { ref, watch } from 'vue';
 import { emptyRecipient, fromRecipientDto, type RecipientFormValue } from '../utils/recipientForm';
 
-const props = defineProps<{
-  modelValue: RecipientFormValue;
-}>();
+const props = withDefaults(
+  defineProps<{
+    modelValue: RecipientFormValue;
+    /** Answers `?search=` with matching recipients; views outside invoices pass their own. */
+    searchUrl?: string;
+  }>(),
+  { searchUrl: '/api/invoice-recipient' },
+);
 
 const emit = defineEmits<{
   'update:modelValue': [value: RecipientFormValue];
@@ -52,7 +57,7 @@ async function onComplete(event: AutoCompleteCompleteEvent) {
     return;
   }
   try {
-    const res = await fetch(`/api/invoice-recipient?search=${encodeURIComponent(query)}`);
+    const res = await fetch(`${props.searchUrl}?search=${encodeURIComponent(query)}`);
     if (!res.ok) throw new Error('search failed');
     const found = (await res.json()) as InvoiceRecipientDto[];
     if (action === latestAction) suggestions.value = found;

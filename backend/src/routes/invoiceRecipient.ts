@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../prismaClient.js';
 import { bankDetailsToColumns } from '../services/invoiceCreation.js';
+import { searchRecipients } from '../services/recipientSearch.js';
 import { parseRecipientPatch, todayAsCalendarDayString } from '../services/requestParsing.js';
 
 export const invoiceRecipientRouter = Router();
@@ -9,12 +10,7 @@ export const invoiceRecipientRouter = Router();
 invoiceRecipientRouter.get('/', async (req, res) => {
   const search = String(req.query.search ?? '');
   const all = req.query.all === 'true';
-  const recipients = await prisma.invoiceRecipient.findMany({
-    where: search ? { name: { contains: search } } : {},
-    orderBy: { name: 'asc' },
-    take: all ? undefined : 20,
-  });
-  res.json(recipients);
+  res.json(await searchRecipients(search, { all }));
 });
 
 // PATCH /api/invoice-recipient/:id

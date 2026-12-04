@@ -19,6 +19,7 @@ import {
   toListItem,
   WEEKS_PER_MONTH_KEY,
 } from '../services/instructorRent.js';
+import { searchRecipients } from '../services/recipientSearch.js';
 
 export const instructorRouter = Router();
 
@@ -39,6 +40,12 @@ async function getSettings(): Promise<InstructorSettingsDto> {
   ]);
   return { weeksPerMonth, invoiceTemplate };
 }
+
+// GET /api/instructor/recipients?search= — the recipient search of the instructor form, without
+// the invoice area that GET /api/invoice-recipient needs
+instructorRouter.get('/recipients', async (req, res) => {
+  res.json(await searchRecipients(String(req.query.search ?? '')));
+});
 
 // GET /api/instructor/settings
 instructorRouter.get('/settings', async (_req, res) => {

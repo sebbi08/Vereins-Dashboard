@@ -79,6 +79,19 @@ describe('RecipientPicker', () => {
     expect(autocomplete(wrapper).props('suggestions')).toEqual(recipients);
   });
 
+  it('searches at the given searchUrl', async () => {
+    const wrapper = mount(RecipientPicker, {
+      props: { modelValue: emptyRecipient(), searchUrl: '/api/instructor/recipients' },
+      global: withPrimeVue(),
+    });
+    await typeSearch(wrapper, 'An');
+    complete(wrapper, 'An');
+    await flushPromises();
+
+    expect(fetch).toHaveBeenCalledWith('/api/instructor/recipients?search=An');
+    expect(autocomplete(wrapper).props('suggestions')).toEqual(recipients);
+  });
+
   it('emits the picked recipient with its id', async () => {
     const wrapper = mountPicker();
     autocomplete(wrapper).vm.$emit('update:modelValue', recipients[0]);

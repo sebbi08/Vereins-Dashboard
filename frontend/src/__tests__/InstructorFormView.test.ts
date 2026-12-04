@@ -236,6 +236,14 @@ describe('InstructorFormView', () => {
     expect(mockPush).toHaveBeenCalledWith('/instructor');
   });
 
+  it('searches recipients through the instructor API', async () => {
+    const wrapper = await setup();
+
+    expect(wrapper.findComponent(RecipientPicker).props('searchUrl')).toBe(
+      '/api/instructor/recipients',
+    );
+  });
+
   it('keeps the linked recipient id and sends the edited fields', async () => {
     const wrapper = await setup();
     wrapper.findComponent(RecipientPicker).vm.$emit('update:modelValue', {

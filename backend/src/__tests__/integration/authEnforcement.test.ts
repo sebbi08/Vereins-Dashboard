@@ -17,6 +17,7 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
+  await prisma.invoiceRecipient.deleteMany();
   await prisma.session.deleteMany();
   await prisma.areaGrant.deleteMany();
   await prisma.authGroup.deleteMany();
@@ -109,6 +110,26 @@ describe('API access by area', () => {
     await prisma.areaGrant.create({ data: { groupName: 'trainer', area: 'invoice' } });
 
     expect((await agent.get('/api/instructor/1/invoice-prefill')).status).not.toBe(403);
+  });
+
+  it('instructor users search recipients without the invoice area', async () => {
+    await prisma.areaGrant.create({ data: { groupName: 'trainer', area: 'instructor' } });
+    await prisma.invoiceRecipient.createMany({
+      data: [
+        { name: 'Anna Alt', street: 'Hauptstr. 1', city: '12345 Berlin' },
+        { name: 'Bernd Bau', street: 'Nebenstr. 2', city: '12345 Berlin' },
+      ],
+    });
+    const agent = await signedInAgent(createTestApp(), ['trainer']);
+
+    const res = await agent.get('/api/instructor/recipients').query({ search: 'Anna' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([expect.objectContaining({ name: 'Anna Alt' })]);
+    const admin = await signedInAgent(createTestApp());
+    const sameAsInvoice = await admin.get('/api/invoice-recipient').query({ search: 'Anna' });
+    expect(res.body).toEqual(sameAsInvoice.body);
+    expect((await agent.get('/api/invoice-recipient').query({ search: 'Anna' })).status).toBe(403);
   });
 
   it('settings follow the area they belong to', async () => {
