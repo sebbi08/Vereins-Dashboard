@@ -1,15 +1,19 @@
 <script setup lang="ts">
+import Button from 'primevue/button';
 import Menu from 'primevue/menu';
 import SelectButton from 'primevue/selectbutton';
 import { computed } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { type ThemeMode, useThemeMode } from '../composables/useThemeMode';
-import { activeNavKey, NAV_ITEMS } from './navItems';
+import { useAuthStore } from '../stores/auth';
+import { activeNavKey, visibleNavItems } from './navItems';
 
 withDefaults(defineProps<{ showBrand?: boolean }>(), { showBrand: true });
 
 const route = useRoute();
-const activeKey = computed(() => activeNavKey(route.path));
+const auth = useAuthStore();
+const navItems = computed(() => visibleNavItems(auth.areas));
+const activeKey = computed(() => activeNavKey(route.path, navItems.value));
 
 const { mode, setMode } = useThemeMode();
 const themeOptions: { label: string; value: ThemeMode; icon: string }[] = [
@@ -26,7 +30,7 @@ const appVersion = import.meta.env.VITE_APP_VERSION;
     <h1 v-if="showBrand" class="app-nav__brand">MV Dashboard</h1>
 
     <nav aria-label="Main navigation">
-      <Menu :model="NAV_ITEMS" class="app-nav__menu" aria-label="Main navigation menu">
+      <Menu :model="navItems" class="app-nav__menu" aria-label="Main navigation menu">
         <template #item="{ item, props }">
           <RouterLink v-slot="{ href, navigate }" :to="item.route" custom>
             <a
@@ -50,6 +54,18 @@ const appVersion = import.meta.env.VITE_APP_VERSION;
     </nav>
 
     <div class="app-nav__footer">
+      <div v-if="auth.user" class="app-nav__user">
+        <span class="app-nav__user-name" data-testid="user-name">{{ auth.user.name }}</span>
+        <Button
+          label="Sign out"
+          icon="pi pi-sign-out"
+          severity="secondary"
+          size="small"
+          text
+          data-testid="sign-out"
+          @click="auth.logout()"
+        />
+      </div>
       <SelectButton
         :model-value="mode"
         :options="themeOptions"
@@ -115,6 +131,20 @@ const appVersion = import.meta.env.VITE_APP_VERSION;
   flex-direction: column;
   gap: 0.75rem;
   padding: 0 0.75rem;
+}
+
+.app-nav__user {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.app-nav__user-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-nav__version {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import router from '../router';
+import { authPinia } from './helpers/auth';
 
 describe('router', () => {
   it('shows the not-found page for an unknown address', () => {
@@ -27,5 +28,37 @@ describe('router', () => {
 
   it('opens the direct debit page, not an invoice called "direct-debit"', () => {
     expect(router.resolve('/invoice/direct-debit').name).toBe('invoice-direct-debit');
+  });
+
+  describe('area guard', () => {
+    it('sends a user without the area to the start page with a notice', async () => {
+      authPinia(['invoice']);
+      await router.push('/');
+      await router.push('/donation-receipt');
+      expect(router.currentRoute.value.name).toBe('home');
+      expect(router.currentRoute.value.query).toEqual({ denied: '1' });
+    });
+
+    it('lets a user with the area in', async () => {
+      authPinia(['invoice']);
+      await router.push('/invoice/new');
+      expect(router.currentRoute.value.name).toBe('invoice-new');
+    });
+
+    it('opens /signed-out without any area', async () => {
+      authPinia([]);
+      await router.push('/signed-out');
+      expect(router.currentRoute.value.name).toBe('signed-out');
+    });
+
+    it('gives every route except home, not-found and signed-out an area', () => {
+      const open = ['home', 'not-found', 'signed-out'];
+      const missing = router
+        .getRoutes()
+        .filter((route) => !route.redirect && !open.includes(String(route.name)))
+        .filter((route) => !route.meta.area)
+        .map((route) => route.path);
+      expect(missing).toEqual([]);
+    });
   });
 });

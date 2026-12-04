@@ -1,9 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { AreaKey } from 'shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 import AppSidebar from '../components/AppSidebar.vue';
-import { activeNavKey, NAV_ITEMS } from '../components/navItems';
+import { activeNavKey, NAV_ITEMS, visibleNavItems } from '../components/navItems';
 import { useThemeMode } from '../composables/useThemeMode';
+import { useAuthStore } from '../stores/auth';
+import { ALL_AREAS, authPinia } from './helpers/auth';
 import { withPrimeVue } from './helpers/primeVue';
 
 const Blank = { template: '<div />' };
@@ -19,11 +22,16 @@ function makeRouter(): Router {
   });
 }
 
-async function mountAt(path: string, props: Record<string, unknown> = {}) {
+async function mountAt(
+  path: string,
+  props: Record<string, unknown> = {},
+  areas: AreaKey[] = ALL_AREAS,
+) {
+  const pinia = authPinia(areas);
   const router = makeRouter();
   await router.push(path);
   await router.isReady();
-  const wrapper = mount(AppSidebar, { props, global: withPrimeVue({ plugins: [router] }) });
+  const wrapper = mount(AppSidebar, { props, global: withPrimeVue({ plugins: [router, pinia] }) });
   await flushPromises();
   return { wrapper, router };
 }
@@ -45,6 +53,13 @@ describe('activeNavKey', () => {
 
   it('does not treat /invoices as /invoice', () => {
     expect(activeNavKey('/invoices')).toBeNull();
+  });
+});
+
+describe('visibleNavItems', () => {
+  it('keeps entries without an area and those of the given areas', () => {
+    const keys = visibleNavItems(['instructor']).map((item) => item.key);
+    expect(keys).toEqual(['dashboard', 'instructor']);
   });
 });
 
@@ -113,6 +128,29 @@ describe('AppSidebar', () => {
     const { wrapper } = await mountAt('/');
     expect(wrapper.text()).toContain('MV Dashboard');
     expect(wrapper.find('p.app-nav__version').text()).toContain('Version');
+  });
+
+  it('shows only the entries of the allowed areas', async () => {
+    const { wrapper } = await mountAt('/', {}, ['invoice']);
+    expect(wrapper.find('[data-testid="nav-invoice"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="nav-invoice-settings"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="nav-dashboard"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="nav-donation-receipt"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="nav-instructor"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="nav-admin"]').exists()).toBe(false);
+  });
+
+  it('shows the administration entry only to admins', async () => {
+    const { wrapper } = await mountAt('/');
+    expect(wrapper.find('[data-testid="nav-admin"]').text()).toContain('Administration');
+  });
+
+  it('shows the user name and signs out', async () => {
+    const { wrapper } = await mountAt('/');
+    const logout = vi.spyOn(useAuthStore(), 'logout').mockResolvedValue();
+    expect(wrapper.text()).toContain('Anna Beispiel');
+    await wrapper.find('[data-testid="sign-out"]').trigger('click');
+    expect(logout).toHaveBeenCalled();
   });
 
   it('can hide the brand', async () => {

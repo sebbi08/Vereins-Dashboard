@@ -30,7 +30,7 @@ function onViewportChange(event: { matches: boolean }) {
 }
 
 onMounted(() => {
-  store.checkTemplates();
+  if (route.path !== '/signed-out') store.checkTemplates();
   desktopQuery.addEventListener('change', onViewportChange);
 });
 onUnmounted(() => desktopQuery.removeEventListener('change', onViewportChange));

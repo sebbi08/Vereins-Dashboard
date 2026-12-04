@@ -1,10 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import App from '../App.vue';
 import { NAV_ITEMS } from '../components/navItems';
 import { cancelPendingConfirm } from '../composables/useConfirmAction';
+import { ALL_AREAS, authPinia } from './helpers/auth';
 import { withPrimeVue } from './helpers/primeVue';
 
 vi.mock('../composables/useConfirmAction', async (importOriginal) => ({
@@ -17,7 +17,6 @@ const Blank = { template: '<div data-testid="routed-page" />' };
 describe('App shell', () => {
   beforeEach(() => {
     vi.mocked(cancelPendingConfirm).mockClear();
-    setActivePinia(createPinia());
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve([]) } as Response),
@@ -29,15 +28,19 @@ describe('App shell', () => {
   });
 
   async function mountApp(path = '/') {
+    const pinia = authPinia(ALL_AREAS);
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: NAV_ITEMS.map((item) => ({ path: item.route, component: Blank })),
+      routes: [
+        ...NAV_ITEMS.map((item) => ({ path: item.route, component: Blank })),
+        { path: '/signed-out', component: Blank },
+      ],
     });
     await router.push(path);
     await router.isReady();
     const wrapper = mount(App, {
       attachTo: document.body,
-      global: withPrimeVue({ plugins: [router, createPinia()] }),
+      global: withPrimeVue({ plugins: [router, pinia] }),
     });
     await flushPromises();
     return { wrapper, router };
@@ -54,6 +57,11 @@ describe('App shell', () => {
   it('checks the available templates on start', async () => {
     await mountApp();
     expect(fetch).toHaveBeenCalledWith('/api/templates');
+  });
+
+  it('does not check templates on the signed-out page', async () => {
+    await mountApp('/signed-out');
+    expect(fetch).not.toHaveBeenCalledWith('/api/templates');
   });
 
   it('opens the navigation drawer and closes it after navigating', async () => {
