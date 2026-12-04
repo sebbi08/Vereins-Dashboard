@@ -25,14 +25,14 @@ describe('Email Settings API', () => {
     // Save settings
     const putRes = await request
       .put('/api/email-settings')
-      .send({ smtpHost: 'smtp.test.com', smtpPort: '587', emailSubject: 'Test {number}' });
+      .send({ emailSubject: 'Test {number}', emailTestAddress: 'test@example.com' });
     expect(putRes.status).toBe(200);
     expect(putRes.body.message).toBe('Email settings saved');
 
     // Read back
     const getRes = await request.get('/api/email-settings');
     expect(getRes.status).toBe(200);
-    expect(getRes.body.smtpHost).toBe('smtp.test.com');
+    expect(getRes.body.emailTestAddress).toBe('test@example.com');
     expect(getRes.body.emailSubject).toBe('Test {number}');
   });
 

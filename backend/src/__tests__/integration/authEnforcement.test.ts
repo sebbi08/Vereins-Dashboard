@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createSession, findSession } from '../../auth/sessions';
 import { initializeApp } from '../../init';
 import { prisma } from '../../prismaClient';
-import { API_MOUNTS } from '../../routes/index';
+import { apiMounts } from '../../routes/index';
 import { createTestApp, signedInAgent } from './authHelpers';
 
 const HOUR = 60 * 60 * 1000;
@@ -24,6 +24,7 @@ afterEach(async () => {
 });
 
 const methods = ['get', 'post', 'put', 'delete'] as const;
+const API_MOUNTS = apiMounts('admin');
 const mountPaths = API_MOUNTS.map((mount) => mount.path);
 const anonymousCases: [(typeof methods)[number], string][] = mountPaths.flatMap((path) =>
   methods.flatMap((method): [(typeof methods)[number], string][] => [

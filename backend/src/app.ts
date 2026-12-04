@@ -6,7 +6,7 @@ import type { AuthDeps } from './auth/types.js';
 import { errorHandler } from './errorHandler.js';
 import { createAuthRouter } from './routes/auth.js';
 import { e2eResetEnabled, e2eResetRouter } from './routes/e2eReset.js';
-import { router } from './routes/index.js';
+import { createApiRouter } from './routes/index.js';
 import { sameOriginGuard } from './sameOriginGuard.js';
 
 export type { AuthDeps } from './auth/types.js';
@@ -46,8 +46,8 @@ export function createApp(options: { auth?: AuthDeps } = {}) {
     res.json({ status: 'ok' });
   });
   app.use('/api/auth', createAuthRouter(auth));
-  // Everything else under /api needs a session; API_MOUNTS adds the areas per router.
-  app.use('/api', authenticate(auth), router);
+  // Everything else under /api needs a session; apiMounts adds the areas per router.
+  app.use('/api', authenticate(auth), createApiRouter(auth.config?.adminGroup ?? ''));
   app.use(errorHandler);
   return app;
 }

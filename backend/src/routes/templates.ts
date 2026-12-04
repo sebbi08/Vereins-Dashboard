@@ -3,6 +3,7 @@ import fs from 'fs';
 import multer from 'multer';
 import path from 'path';
 import type { TemplateType } from 'shared';
+import { templateArea } from '../auth/areas.js';
 import { TEMPLATES_DIR, toAbsolutePath, toRelativePath } from '../config.js';
 import { prisma } from '../prismaClient.js';
 import {
@@ -59,9 +60,11 @@ async function loadPreviewSettings(): Promise<PreviewSettings> {
   };
 }
 
-templatesRouter.get('/', async (_req, res) => {
+templatesRouter.get('/', async (req, res) => {
+  const areas = req.auth?.areas ?? [];
+  const types = VALID_TYPES.filter((type) => areas.includes(templateArea(type)));
   const templates = await prisma.template.findMany({
-    where: { active: true },
+    where: { active: true, type: { in: types } },
     select: {
       id: true,
       type: true,

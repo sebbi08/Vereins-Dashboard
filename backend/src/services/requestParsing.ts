@@ -1,4 +1,5 @@
 import type {
+  AreaKey,
   BankDetails,
   Booking,
   BookingColumns,
@@ -11,6 +12,7 @@ import type {
   InvoiceLineItem,
   ReceiptInputs,
 } from 'shared';
+import { isAreaKey } from '../../../shared/src/areas.js';
 import {
   BOOKING_COLUMN_KEYS,
   BOOKING_DELIMITERS,
@@ -351,6 +353,34 @@ export function parseTextSettings<K extends string>(
       values[key] = text(raw, key);
     }
     return values;
+  });
+}
+
+const MAX_GROUP_NAME_LENGTH = 255;
+
+/** PUT /api/admin/access: trimmed, unique, non-blank group names with known areas. */
+export function parseAdminAccess(
+  raw: unknown,
+): Parsed<{ groups: { name: string; areas: AreaKey[] }[] }> {
+  return attempt(() => {
+    if (!isRecord(raw) || !Array.isArray(raw.groups)) throw new BodyError(INVALID_BODY);
+    const seen = new Set<string>();
+    const groups = raw.groups.map((item: unknown) => {
+      if (!isRecord(item) || typeof item.name !== 'string' || !Array.isArray(item.areas)) {
+        throw new BodyError(INVALID_BODY);
+      }
+      const name = item.name.trim();
+      if (name === '') throw new BodyError('Group name must not be empty');
+      if (name.length > MAX_GROUP_NAME_LENGTH) throw new BodyError('Group name is too long');
+      if (seen.has(name)) throw new BodyError(`Group "${name}" is listed twice`);
+      seen.add(name);
+      const areas = [...new Set(item.areas as unknown[])].map((area) => {
+        if (!isAreaKey(area)) throw new BodyError('Unknown area');
+        return area;
+      });
+      return { name, areas };
+    });
+    return { groups };
   });
 }
 

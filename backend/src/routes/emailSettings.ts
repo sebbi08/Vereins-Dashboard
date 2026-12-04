@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { EmailSettings } from 'shared';
+import type { InvoiceEmailSettings } from 'shared';
 import { prisma } from '../prismaClient.js';
 import { buildInvoiceEmailText } from '../services/invoiceEmailText.js';
 import { parseEmailTextValues, parseTextSettings } from '../services/requestParsing.js';
@@ -7,12 +7,7 @@ import { sendTestEmail } from '../services/emailService.js';
 
 export const emailSettingsRouter = Router();
 
-const SETTINGS_KEYS: (keyof EmailSettings)[] = [
-  'smtpHost',
-  'smtpPort',
-  'smtpUser',
-  'smtpPassword',
-  'smtpSecure',
+const SETTINGS_KEYS: (keyof InvoiceEmailSettings)[] = [
   'emailSubject',
   'emailBody',
   'emailTestAddress',
@@ -20,9 +15,9 @@ const SETTINGS_KEYS: (keyof EmailSettings)[] = [
 
 emailSettingsRouter.get('/', async (_req, res) => {
   const rows = await prisma.systemSetting.findMany();
-  const result: Partial<EmailSettings> = {};
+  const result: Partial<InvoiceEmailSettings> = {};
   for (const row of rows) {
-    if (SETTINGS_KEYS.includes(row.key as keyof EmailSettings)) {
+    if (SETTINGS_KEYS.includes(row.key as keyof InvoiceEmailSettings)) {
       (result as Record<string, string>)[row.key] = row.value;
     }
   }

@@ -203,7 +203,7 @@ describe('settings and master data bodies', () => {
   });
 
   it('PUT /api/email-settings rejects a value that is not text', async () => {
-    const res = await request.put('/api/email-settings').send({ smtpPort: 587 });
+    const res = await request.put('/api/email-settings').send({ emailSubject: 1 });
     await expect400(res, 'Invalid request body');
   });
 
