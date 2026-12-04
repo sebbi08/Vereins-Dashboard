@@ -77,7 +77,8 @@ Rules:
   `smtpUser`, `smtpPassword`, `smtpSecure`) get their own route and form in the admin area; subject,
   body and test address keep a route and form under Invoice Settings (`invoice` area). The "send
   test email" action stays in `invoice`; it only needs SMTP to be configured, not to see it. Route
-  names are the builder's call; `settings.spec.ts` moves accordingly.
+  names (2026-12-04): `GET/PUT /api/admin/smtp` for SMTP; `GET/PUT /api/email-settings` keeps
+  only subject, body and test address. The admin table is `GET/PUT /api/admin/access`.
 - **Invoice from instructor rent** (`/api/instructor/:id/invoice-prefill`, the "create invoice"
   action on the instructor page) needs both `instructor` and `invoice`. Without `invoice` the
   action is hidden. *(Builder's call, confirmed below.)*
@@ -90,8 +91,8 @@ Rules:
 ## Who is admin
 
 - Members of the Nextcloud group named in `ADMIN_GROUP` (default `admin`, Nextcloud's own admin
-  group) **always** have the `admin` area. This cannot be removed in the app, so nobody can lock
-  the admin area.
+  group) **always** have every area, including `admin` (as in the sketch below). This cannot be
+  changed in the app, so nobody can lock the admin area. *(Builder's call, 2026-12-04.)*
 - Further groups can be given `admin` in the table like any other area.
 
 ## Known groups
@@ -116,8 +117,10 @@ account in the app, which is not worth the risk. So:
    redirects to `returnTo` (only same-origin relative paths are accepted).
 5. `GET /api/auth/me` returns the user (name, username, groups) and the list of areas they may
    use; the frontend builds navigation and route guards from it.
-6. `POST /api/auth/logout` deletes the session and redirects to the provider's end-session endpoint
-   when it advertises one, else to a "signed out" page.
+6. `POST /api/auth/logout` (POST, so the CSRF guard covers it) deletes the session and answers
+   `{ redirectTo }`: the provider's end-session URL when it advertises one (with
+   `post_logout_redirect_uri = ${APP_BASE_URL}/signed-out`), else `/signed-out`. The frontend
+   navigates there. `/signed-out` is a public page with a "Sign in again" button.
 
 Library: [`openid-client`](https://github.com/panva/openid-client) (discovery, PKCE, token
 validation, refresh). *(Builder's call.)*
