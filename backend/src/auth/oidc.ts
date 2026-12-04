@@ -9,6 +9,8 @@ export interface PendingLogin {
   nonce: string;
   codeVerifier: string;
   returnTo: string;
+  /** Set on the one automatic retry after a failed callback; a second failure stops. */
+  retry?: boolean;
 }
 
 export interface LoginResult {

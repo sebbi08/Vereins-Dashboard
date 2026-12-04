@@ -3,7 +3,7 @@ import { Router, type Request, type Response } from 'express';
 import type { AuthMeDto } from 'shared';
 import { resolveAreas } from '../auth/areas.js';
 import type { AuthConfig } from '../auth/config.js';
-import { OidcResponseError, type PendingLogin } from '../auth/oidc.js';
+import type { PendingLogin } from '../auth/oidc.js';
 import { safeReturnTo } from '../auth/returnTo.js';
 import { createSession, deleteSessionByToken, findSession, isExpired } from '../auth/sessions.js';
 import type { AuthContext, AuthDeps } from '../auth/types.js';
@@ -12,8 +12,15 @@ import { prisma } from '../prismaClient.js';
 const LOGIN_COOKIE = 'mv_login';
 const LOGIN_COOKIE_PATH = '/api/auth';
 const LOGIN_COOKIE_MAX_AGE_S = 600;
-const LOGIN_PATH = '/api/auth/login';
 const SIGNED_OUT_PATH = '/signed-out';
+const LOGIN_FAILED_PATH = '/signed-out?error=login-failed';
+
+/** The login URL for the one automatic retry after a failed callback. */
+function retryLoginPath(returnTo?: string): string {
+  const query = new URLSearchParams({ retry: '1' });
+  if (returnTo && returnTo !== '/') query.set('returnTo', returnTo);
+  return `/api/auth/login?${query.toString()}`;
+}
 
 function loginCookieOptions(config: AuthConfig): SerializeOptions {
   return {
@@ -41,7 +48,7 @@ function decodePending(raw: string | undefined): PendingLogin | null {
   try {
     const parsed: unknown = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
     if (typeof parsed !== 'object' || parsed === null) return null;
-    const { state, nonce, codeVerifier, returnTo } = parsed as Record<string, unknown>;
+    const { state, nonce, codeVerifier, returnTo, retry } = parsed as Record<string, unknown>;
     if (
       typeof state !== 'string' ||
       typeof nonce !== 'string' ||
@@ -50,7 +57,9 @@ function decodePending(raw: string | undefined): PendingLogin | null {
     ) {
       return null;
     }
-    return { state, nonce, codeVerifier, returnTo: safeReturnTo(returnTo) };
+    const pending: PendingLogin = { state, nonce, codeVerifier, returnTo: safeReturnTo(returnTo) };
+    if (retry === true) pending.retry = true;
+    return pending;
   } catch {
     return null;
   }
@@ -99,7 +108,10 @@ export function createAuthRouter(deps: AuthDeps): Router {
       res.status(503).json({ error: 'Login is not configured' });
       return;
     }
-    const { url, pending } = await oidc.startLogin(safeReturnTo(req.query.returnTo));
+    const started = await oidc.startLogin(safeReturnTo(req.query.returnTo));
+    const { url } = started;
+    const pending: PendingLogin =
+      req.query.retry === '1' ? { ...started.pending, retry: true } : started.pending;
     res.append(
       'Set-Cookie',
       serialize(LOGIN_COOKIE, encodePending(pending), {
@@ -124,7 +136,8 @@ export function createAuthRouter(deps: AuthDeps): Router {
       return;
     }
     if (!pending) {
-      res.redirect(302, LOGIN_PATH);
+      // A stale, replayed or second-tab callback: start over (once, see below).
+      res.redirect(302, retryLoginPath());
       return;
     }
 
@@ -137,9 +150,14 @@ export function createAuthRouter(deps: AuthDeps): Router {
     try {
       result = await oidc.finishLogin(callbackUrl, pending);
     } catch (err) {
-      if (!(err instanceof OidcResponseError)) throw err;
-      console.warn(`Login callback rejected, restarting the login: ${err.message}`);
-      res.redirect(302, LOGIN_PATH);
+      // Retry once (a reused code after the back button, a hiccup); a second failure stops, so a
+      // permanent error (e.g. a wrong client secret) cannot bounce between app and provider.
+      if (!pending.retry) {
+        res.redirect(302, retryLoginPath(pending.returnTo));
+        return;
+      }
+      console.warn('Login failed after a retry:', err instanceof Error ? err.message : err);
+      res.redirect(302, LOGIN_FAILED_PATH);
       return;
     }
 

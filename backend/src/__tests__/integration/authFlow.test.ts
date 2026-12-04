@@ -47,7 +47,12 @@ function cookieValue(res: supertest.Response, name: string): string {
 
 /** Runs the browser's part of a login: app → provider → app callback. */
 async function login(returnTo: string) {
-  const start = await request.get('/api/auth/login').query({ returnTo });
+  return loginFrom(`/api/auth/login?${new URLSearchParams({ returnTo }).toString()}`);
+}
+
+/** Like login(), starting at a given login URL (e.g. the retry Location of a callback). */
+async function loginFrom(loginPath: string) {
+  const start = await request.get(loginPath);
   expect(start.status).toBe(302);
   const loginCookie = `mv_login=${cookieValue(start, 'mv_login')}`;
   const authorize = await fetch(start.headers.location, { redirect: 'manual' });
@@ -139,7 +144,7 @@ describe('login with the OpenID provider', () => {
     const res = await request.get(callbackPath);
 
     expect(res.status).toBe(302);
-    expect(res.headers.location).toBe('/api/auth/login');
+    expect(res.headers.location).toBe('/api/auth/login?retry=1');
   });
 
   it('a garbled login cookie restarts the login', async () => {
@@ -148,35 +153,59 @@ describe('login with the OpenID provider', () => {
       .set('Cookie', 'mv_login=not-base64-json');
 
     expect(res.status).toBe(302);
-    expect(res.headers.location).toBe('/api/auth/login');
+    expect(res.headers.location).toBe('/api/auth/login?retry=1');
   });
 
   it('a replayed callback restarts the login', async () => {
     provider.setClaims({ preferred_username: 'anna' });
     const first = await login('/invoice');
     expect(first.callback.headers.location).toBe('/invoice');
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     const replay = await request.get(first.callbackPath).set('Cookie', first.loginCookie);
 
     expect(replay.status).toBe(302);
-    expect(replay.headers.location).toBe('/api/auth/login');
+    expect(replay.headers.location).toBe('/api/auth/login?retry=1&returnTo=%2Finvoice');
     expect(await prisma.session.count()).toBe(1);
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/Login callback rejected/));
   });
 
   it('a callback from another login attempt restarts the login', async () => {
     const first = await login('/invoice');
     const second = await request.get('/api/auth/login');
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     const res = await request
       .get(first.callbackPath)
       .set('Cookie', `mv_login=${cookieValue(second, 'mv_login')}`);
 
     expect(res.status).toBe(302);
-    expect(res.headers.location).toBe('/api/auth/login');
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/state/));
+    expect(res.headers.location).toBe('/api/auth/login?retry=1');
+  });
+
+  it('a failing first attempt retries once and keeps returnTo', async () => {
+    provider.setClaims({ preferred_username: 'anna' });
+    const first = await login('/invoice');
+    const failed = await request.get(first.callbackPath).set('Cookie', first.loginCookie);
+    expect(failed.headers.location).toBe('/api/auth/login?retry=1&returnTo=%2Finvoice');
+
+    const retried = await loginFrom(failed.headers.location);
+
+    expect(retried.callback.status).toBe(302);
+    expect(retried.callback.headers.location).toBe('/invoice');
+    expect(setCookie(retried.callback, 'mv_session')).toBeTruthy();
+  });
+
+  it('a failing login after a retry stops at the signed-out page', async () => {
+    provider.setClaims({ preferred_username: 'anna' });
+    const retried = await loginFrom('/api/auth/login?retry=1&returnTo=%2Finvoice');
+    expect(retried.callback.headers.location).toBe('/invoice');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const replay = await request.get(retried.callbackPath).set('Cookie', retried.loginCookie);
+
+    expect(replay.status).toBe(302);
+    expect(replay.headers.location).toBe('/signed-out?error=login-failed');
+    expect(setCookie(replay, 'mv_login')).toMatch(/; Max-Age=0/);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith('Login failed after a retry:', expect.any(String));
   });
 
   it('a denied login goes to the signed-out page', async () => {
