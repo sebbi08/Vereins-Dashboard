@@ -33,7 +33,7 @@ describe('App shell', () => {
       history: createMemoryHistory(),
       routes: [
         ...NAV_ITEMS.map((item) => ({ path: item.route, component: Blank })),
-        { path: '/signed-out', component: Blank },
+        { path: '/signed-out', component: Blank, meta: { public: true } },
       ],
     });
     await router.push(path);
@@ -62,6 +62,37 @@ describe('App shell', () => {
   it('does not check templates on the signed-out page', async () => {
     await mountApp('/signed-out');
     expect(fetch).not.toHaveBeenCalledWith('/api/templates');
+  });
+
+  it('does not check templates when the app starts on the signed-out page', async () => {
+    // As in main.ts: the app mounts while the router's first navigation is still running
+    const history = createMemoryHistory();
+    history.replace('/signed-out');
+    const router = createRouter({
+      history,
+      routes: [
+        { path: '/', component: Blank },
+        { path: '/signed-out', component: Blank, meta: { public: true } },
+      ],
+    });
+    mount(App, { global: withPrimeVue({ plugins: [router, authPinia([])] }) });
+    await flushPromises();
+
+    expect(router.currentRoute.value.path).toBe('/signed-out');
+    expect(fetch).not.toHaveBeenCalledWith('/api/templates');
+  });
+
+  it('checks templates when the app starts on another page', async () => {
+    const history = createMemoryHistory();
+    history.replace('/invoice');
+    const router = createRouter({
+      history,
+      routes: NAV_ITEMS.map((item) => ({ path: item.route, component: Blank })),
+    });
+    mount(App, { global: withPrimeVue({ plugins: [router, authPinia(ALL_AREAS)] }) });
+    await flushPromises();
+
+    expect(fetch).toHaveBeenCalledWith('/api/templates');
   });
 
   it('opens the navigation drawer and closes it after navigating', async () => {

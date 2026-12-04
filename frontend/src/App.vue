@@ -7,12 +7,13 @@ import ConfirmDialog from 'primevue/confirmdialog';
 import Drawer from 'primevue/drawer';
 import Toast from 'primevue/toast';
 import { onMounted, onUnmounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 const store = useAppStore();
 const drawerOpen = ref(false);
 
 const route = useRoute();
+const router = useRouter();
 
 // Close the drawer on any navigation, and when the viewport grows past the mobile layout.
 watch(
@@ -29,9 +30,12 @@ function onViewportChange(event: { matches: boolean }) {
   if (event.matches) drawerOpen.value = false;
 }
 
-onMounted(() => {
-  if (route.path !== '/signed-out') store.checkTemplates();
+onMounted(async () => {
   desktopQuery.addEventListener('change', onViewportChange);
+  // The app mounts before the first navigation has finished; until then the route is '/'.
+  // The signed-out page has no session, so asking the API there would bounce to the login.
+  await router.isReady();
+  if (!route.meta.public) store.checkTemplates();
 });
 onUnmounted(() => desktopQuery.removeEventListener('change', onViewportChange));
 </script>
