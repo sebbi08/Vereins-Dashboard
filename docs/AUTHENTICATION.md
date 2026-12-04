@@ -27,6 +27,9 @@ that cannot be changed in the app, so nobody can lock the admin page.
    - Token type: opaque or JWT, both work. Refresh tokens are issued for the scope
      `offline_access`, which the app requests; the app uses them to re-check the groups every
      15 minutes.
+   - Refresh token lifetime (the app's `refresh_expire_time` setting): at least
+     `SESSION_MAX_DAYS` (default 7 days). A shorter lifetime ends sessions early: the next
+     group re-check after the refresh token expired signs the user out.
    - Post Logout Redirect URIs (in the client editor): `${APP_BASE_URL}/signed-out`
    - If the client is limited to user groups or scopes, allow everyone who should use the app
      and the scopes `openid profile email groups offline_access`.
@@ -38,11 +41,24 @@ that cannot be changed in the app, so nobody can lock the admin page.
    UserInfo once at sign-in and takes the missing claims from there. Turning on _Administration
    settings → OIDC → Always Include Scope Claims_ puts them into the ID token and saves that
    request. Either way the group re-check every 15 minutes falls back to UserInfo as well.
-4. Check discovery: `curl -sL https://cloud.example.org/.well-known/openid-configuration` must
-   return the JSON document, and its `issuer` must equal `OIDC_ISSUER` exactly (no trailing
-   slash difference). Nextcloud's sample nginx config answers `/.well-known/…` with a `301` to
-   `/index.php/.well-known/…`; the app follows such redirects for the discovery document, but
-   only on the same host (scheme, host and port) as `OIDC_ISSUER`.
+4. Check discovery without following redirects:
+
+   ```bash
+   curl -sI https://cloud.example.org/.well-known/openid-configuration
+   ```
+
+   - A `200` is fine. Then `curl -s` the same URL: its `issuer` must equal `OIDC_ISSUER`
+     exactly (no trailing slash difference).
+   - A redirect (`301`/`302`/…) is fine only when its `Location` is relative (e.g.
+     `/index.php/.well-known/openid-configuration`) or has the same scheme, host and port as
+     `OIDC_ISSUER`. The app follows only such same-origin redirects for the discovery document;
+     `curl -L` follows any redirect, so it can succeed while the app's sign-in fails.
+     Nextcloud's sample nginx config answers `/.well-known/…` with a `301` to
+     `/index.php/.well-known/…`. Behind a TLS-terminating proxy nginx may build that
+     `Location` as `http://…`, which the app does not follow: set `absolute_redirect off;` in
+     Nextcloud's nginx (relative redirects), or make the proxy pass `X-Forwarded-Proto` and
+     Nextcloud's nginx honor it.
+   - Then check the redirect target the same way until you get the `200`.
 
 ## Configure the app
 
@@ -51,20 +67,33 @@ that cannot be changed in the app, so nobody can lock the admin page.
 | `OIDC_ISSUER`        | yes               | The provider's issuer, e.g. `https://cloud.example.org`; https only |
 | `OIDC_CLIENT_ID`     | yes               | Client ID from the Nextcloud client                                  |
 | `OIDC_CLIENT_SECRET` | yes               | Client secret from the Nextcloud client                              |
-| `APP_BASE_URL`       | yes               | Public URL of the app, e.g. `https://dashboard.example.org`          |
+| `APP_BASE_URL`       | yes               | Public URL of the app, e.g. `https://dashboard.example.org`; https only, no path |
 | `ADMIN_GROUP`        | no (`admin`)      | Nextcloud group that always has every area                           |
-| `TRUST_PROXY`        | no                | Express `trust proxy`: `true`, a hop count (e.g. `1`) or addresses   |
+| `TRUST_PROXY`        | no (`1` in production) | Express `trust proxy`: `true`, `false`, a hop count (e.g. `1`) or addresses |
 | `SESSION_IDLE_HOURS` | no (`8`)          | A session ends after this long without a request                     |
 | `SESSION_MAX_DAYS`   | no (`7`)          | A session ends this long after sign-in, whatever happens             |
 
 In production (`NODE_ENV=production`) the server refuses to start when one of the four required
-variables is missing or `OIDC_ISSUER` is not https. Startup never contacts Nextcloud; discovery
-happens at the first sign-in, so a wrong issuer shows up there (and in the server log).
+variables is missing or `OIDC_ISSUER` or `APP_BASE_URL` is not https. Startup never contacts
+Nextcloud; discovery happens at the first sign-in, so a wrong issuer shows up there: the browser
+lands on "Sign-in failed. Try again later or tell an admin." and the server log names the error.
+
+`APP_BASE_URL` must be the root of its host (`https://dashboard.example.org`, not
+`https://example.org/dashboard`): the app cannot be hosted under a subpath, and the server
+refuses to start when the URL has a path.
 
 The session cookie is `__Host-mv_session` (`Secure`) when `APP_BASE_URL` is https. The app
-builds the callback URL from `APP_BASE_URL`, not from request headers. Behind the reverse proxy
-set `TRUST_PROXY` (e.g. `1` for one proxy) so the app sees the original scheme and client
-address.
+builds the callback URL from `APP_BASE_URL`, not from request headers. In production the app
+trusts one reverse proxy (`TRUST_PROXY=1`) by default, so it sees the original scheme and client
+address; set `TRUST_PROXY` when there are more proxies in front of it, or `false` when there is
+none.
+
+Run a single backend instance (one container). The group re-check uses each refresh token once
+and shares that one call between parallel requests within the process; several instances would
+use the same refresh token concurrently and end each other's sessions.
+
+Signing out of the app also signs the user out of Nextcloud in that browser: the app ends its
+session and then sends the browser through Nextcloud's logout.
 
 ## Reverse proxy: remove Authelia
 

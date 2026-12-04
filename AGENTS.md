@@ -100,6 +100,8 @@ Login is OpenID Connect against Nextcloud; Nextcloud groups map to areas (`invoi
 
 - Every `/api` router is mounted with its areas in `backend/src/routes/index.ts` (`apiMounts`); a
   new router goes into that table. Only health, `/api/auth/*` and `/api/e2e/*` are public.
+  Under `/settings` and `/templates` the area follows the path, and a path the resolver does not
+  map needs `admin`: map a new route there, or only admins can use it.
 - Integration tests call the API as a signed-in user: `signedInAgent(createTestApp())` (from
   `__tests__/integration/authHelpers.ts`; pass groups to test a user without some area).
 - E2E specs log in through the mock provider (`loginAs`, `logout`, `apiFetch` in
@@ -164,7 +166,7 @@ the backend it talks to. The endpoint only exists when the backend runs with
 - **Docker dev**: `docker-compose.yml` with Dockerfile.dev (LibreOffice and the template fonts)
 - **Node version**: 22+, see `Dockerfile.dev` and root `package.json`
 - **Login env vars**: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `APP_BASE_URL`
-  (required in production), `ADMIN_GROUP` (default `admin`), `TRUST_PROXY`. The compose stack
+  (required in production), `ADMIN_GROUP` (default `admin`), `TRUST_PROXY` (default `1` in production). The compose stack
   sets them for its `oidc-mock` service; without them outside production login is off and the
   API answers `401`.
 
