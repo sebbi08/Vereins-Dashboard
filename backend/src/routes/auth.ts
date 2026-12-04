@@ -86,7 +86,15 @@ export function createAuthRouter(deps: AuthDeps): Router {
       res.status(503).json({ error: 'Login is not configured' });
       return;
     }
-    const started = await oidc.startLogin(safeReturnTo(req.query.returnTo));
+    let started;
+    try {
+      started = await oidc.startLogin(safeReturnTo(req.query.returnTo));
+    } catch (err) {
+      // Discovery failed: a wrong OIDC_ISSUER or the provider is down. Show a page, not JSON.
+      console.error('Could not start the login:', err);
+      res.redirect(302, LOGIN_FAILED_PATH);
+      return;
+    }
     const { url } = started;
     const pending: PendingLogin =
       req.query.retry === '1' ? { ...started.pending, retry: true } : started.pending;
@@ -131,6 +139,7 @@ export function createAuthRouter(deps: AuthDeps): Router {
       // Retry once (a reused code after the back button, a hiccup); a second failure stops, so a
       // permanent error (e.g. a wrong client secret) cannot bounce between app and provider.
       if (!pending.retry) {
+        console.warn('Login failed, retrying once:', err instanceof Error ? err.message : err);
         res.redirect(302, retryLoginPath(pending.returnTo));
         return;
       }

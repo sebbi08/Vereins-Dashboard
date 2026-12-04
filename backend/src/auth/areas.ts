@@ -16,5 +16,15 @@ export function resolveAreas(
 }
 
 export function templateArea(type: TemplateType): AreaKey {
-  return type === 'RECHNUNG' ? 'invoice' : 'donation-receipt';
+  switch (type) {
+    case 'RECHNUNG':
+      return 'invoice';
+    case 'ANSCHREIBEN':
+    case 'QUITTUNG':
+      return 'donation-receipt';
+    default: {
+      const unknownType: never = type;
+      throw new Error(`No area for template type ${String(unknownType)}`);
+    }
+  }
 }

@@ -216,8 +216,11 @@ describe('login with the OpenID provider', () => {
   it('a failing first attempt retries once and keeps returnTo', async () => {
     provider.setClaims({ preferred_username: 'anna' });
     const first = await login('/invoice');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const failed = await request.get(first.callbackPath).set('Cookie', first.loginCookie);
     expect(failed.headers.location).toBe('/api/auth/login?retry=1&returnTo=%2Finvoice');
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith('Login failed, retrying once:', expect.any(String));
 
     const retried = await loginFrom(failed.headers.location);
 
@@ -289,6 +292,20 @@ describe('login with the OpenID provider', () => {
     expect(await prisma.session.count()).toBe(0);
     const me = await request.get('/api/auth/me').set('Cookie', cookie);
     expect(me.status).toBe(401);
+  });
+
+  it('login goes to the login-failed page when the provider cannot be reached', async () => {
+    const config = testAuthConfig('http://127.0.0.1:9');
+    const unreachable = supertest(createApp({ auth: { config, oidc: createOidcClient(config) } }));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const res = await unreachable.get('/api/auth/login').query({ returnTo: '/invoice' });
+
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe('/signed-out?error=login-failed');
+    expect(setCookie(res, 'mv_login')).toBeUndefined();
+    expect(error).toHaveBeenCalledOnce();
+    expect(error).toHaveBeenCalledWith('Could not start the login:', expect.any(Error));
   });
 
   it('login answers 503 when login is not configured', async () => {

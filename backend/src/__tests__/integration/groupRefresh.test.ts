@@ -2,9 +2,15 @@ import supertest from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../app';
 import { OidcResponseError, type OidcClient } from '../../auth/oidc';
-import { createSession } from '../../auth/sessions';
+import { createSession, updateSessionGroups } from '../../auth/sessions';
 import { prisma } from '../../prismaClient';
 import { testAuthConfig } from './authHelpers';
+
+// The real store, wrapped so a test can make one write fail.
+vi.mock('../../auth/sessions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../auth/sessions')>();
+  return { ...actual, updateSessionGroups: vi.fn(actual.updateSessionGroups) };
+});
 
 const MINUTE = 60 * 1000;
 const NOW = new Date('2026-12-04T10:00:00Z');
@@ -181,6 +187,30 @@ describe('group re-check', () => {
     const next = await request.get('/api/auth/me').set('Cookie', cookie);
     expect(next.status).toBe(200);
     expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it('a failed store write after a refresh is an error, not an unreachable provider', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(updateSessionGroups).mockRejectedValueOnce(new Error('database is locked'));
+    const refresh = vi
+      .fn<Refresh>()
+      .mockResolvedValue({ groups: ['vorstand'], refreshToken: 'r2' });
+    const { cookie, id } = await sessionCheckedAgo(16);
+    const request = appWith(refresh);
+
+    const res = await request.get('/api/auth/me').set('Cookie', cookie);
+
+    expect(res.status).toBe(500);
+    expect(warn).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(expect.objectContaining({ message: 'database is locked' }));
+    const row = await prisma.session.findUniqueOrThrow({ where: { id } });
+    expect(row.groupsCheckedAt).toEqual(new Date(NOW.getTime() - 16 * MINUTE));
+
+    const next = await request.get('/api/auth/me').set('Cookie', cookie);
+    expect(next.status).toBe(200);
+    expect(next.body.user.groups).toEqual(['vorstand']);
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 
   it('a later re-check runs again after the previous one settled', async () => {

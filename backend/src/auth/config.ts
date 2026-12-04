@@ -34,7 +34,7 @@ function readPositive(env: NodeJS.ProcessEnv, name: string, fallback: number): n
 
 /**
  * Reads the login settings. Without the OIDC variables login is off (`null`) during development;
- * a production server refuses to start instead, and only talks to an https issuer.
+ * a production server refuses to start instead, and needs https for both the issuer and the app.
  */
 export function readAuthConfig(env: NodeJS.ProcessEnv): AuthConfig | null {
   const production = env.NODE_ENV === 'production';
@@ -49,6 +49,13 @@ export function readAuthConfig(env: NodeJS.ProcessEnv): AuthConfig | null {
     throw new Error('OIDC_ISSUER must use https in production');
   }
   const appBaseUrl = readUrl(env, 'APP_BASE_URL');
+  if (production && appBaseUrl.protocol !== 'https:') {
+    throw new Error('APP_BASE_URL must use https in production');
+  }
+  // Callback, cookie path and SPA routes all assume the app sits at the root of its host.
+  if (appBaseUrl.pathname !== '/') {
+    throw new Error('APP_BASE_URL must not have a path (the app is served from /)');
+  }
   const secureCookie = appBaseUrl.protocol === 'https:';
 
   return {

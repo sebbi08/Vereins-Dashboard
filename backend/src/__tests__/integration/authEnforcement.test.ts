@@ -82,6 +82,17 @@ describe('API access without a session', () => {
   });
 });
 
+/** A user whose group has every area except admin. */
+async function agentWithEveryAreaButAdmin() {
+  await prisma.areaGrant.createMany({
+    data: ['invoice', 'donation-receipt', 'instructor'].map((area) => ({
+      groupName: 'staff',
+      area,
+    })),
+  });
+  return signedInAgent(createTestApp(), ['staff']);
+}
+
 describe('API access by area', () => {
   it.each(areaMountPaths)('a session without areas gets 403 on %s', async (path) => {
     const agent = await signedInAgent(createTestApp(), ['nobody']);
@@ -140,7 +151,34 @@ describe('API access by area', () => {
     expect((await agent.get('/api/settings')).status).toBe(403);
     expect((await agent.get('/api/settings/booking-import')).status).toBe(200);
     expect((await agent.get('/api/settings/direct-debit')).status).toBe(200);
-    expect((await agent.get('/api/settings/unknown')).status).toBe(404);
+  });
+
+  it.each(['/api/settings/unknown', '/api/settings/booking-import/extra'])(
+    'an unknown settings path needs the admin area: %s',
+    async (path) => {
+      const user = await agentWithEveryAreaButAdmin();
+      const res = await user.get(path);
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({ error: 'No access to this area' });
+
+      const admin = await signedInAgent(createTestApp());
+      expect((await admin.get(path)).status).toBe(404);
+    },
+  );
+
+  it.each([
+    '/api/templates/unknown',
+    '/api/templates/RECHNUNG/unknown',
+    '/api/templates/preview/RECHNUNG/extra',
+    '/api/templates/NOPE/download',
+  ])('an unknown templates path needs the admin area: %s', async (path) => {
+    const user = await agentWithEveryAreaButAdmin();
+    const res = await user.get(path);
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: 'No access to this area' });
+
+    const admin = await signedInAgent(createTestApp());
+    expect((await admin.get(path)).status).not.toBe(403);
   });
 
   it('templates follow their document type', async () => {
@@ -154,7 +192,21 @@ describe('API access by area', () => {
     expect((await agent.get('/api/templates/ANSCHREIBEN/download')).status).toBe(403);
     expect((await agent.get('/api/templates/PREVIEW/quittung')).status).toBe(403);
     expect((await agent.get('/api/templates/%51UITTUNG/download')).status).toBe(403);
-    expect((await agent.get('/api/templates/NOPE/download')).status).toBe(400);
+    expect((await agent.get('/api/templates/QUITTUNG/upload')).status).toBe(403);
+    expect((await agent.post('/api/templates/QUITTUNG/preview').set(SAME_ORIGIN)).status).toBe(403);
+    expect((await agent.post('/api/templates/RECHNUNG/upload').set(SAME_ORIGIN)).status).not.toBe(
+      403,
+    );
+  });
+
+  it('an unknown /api path answers a JSON 404 for a signed-in user', async () => {
+    const agent = await signedInAgent(createTestApp());
+
+    for (const path of ['/api/does-not-exist', '/api/invoice/1/no-such-action']) {
+      const res = await agent.get(path);
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ error: 'Not found' });
+    }
   });
 
   it('a grant change applies to the next request', async () => {

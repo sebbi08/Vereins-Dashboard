@@ -27,6 +27,31 @@ describe('readAuthConfig', () => {
     ).toThrow(/https/);
   });
 
+  it('refuses an app URL without https in production', () => {
+    expect(() =>
+      readAuthConfig({ ...oidcEnv, NODE_ENV: 'production', APP_BASE_URL: 'http://mv.example.org' }),
+    ).toThrow(/APP_BASE_URL must use https/);
+  });
+
+  it('accepts an http app URL outside production', () => {
+    const config = readAuthConfig({ ...oidcEnv, APP_BASE_URL: 'http://localhost:5179' });
+    expect(config?.appBaseUrl.href).toBe('http://localhost:5179/');
+  });
+
+  it.each(['https://example.org/dashboard', 'https://example.org/dashboard/'])(
+    'refuses an app URL with a path: %s',
+    (url) => {
+      expect(() => readAuthConfig({ ...oidcEnv, APP_BASE_URL: url })).toThrow(
+        /APP_BASE_URL must not have a path/,
+      );
+    },
+  );
+
+  it('accepts an app URL with a trailing slash', () => {
+    const config = readAuthConfig({ ...oidcEnv, APP_BASE_URL: 'https://mv.example.org/' });
+    expect(config?.appBaseUrl.href).toBe('https://mv.example.org/');
+  });
+
   it('uses a __Host- secure cookie when the app is served over https', () => {
     const config = readAuthConfig({ ...oidcEnv, NODE_ENV: 'production' });
     expect(config).toMatchObject({ cookieName: '__Host-mv_session', secureCookie: true });

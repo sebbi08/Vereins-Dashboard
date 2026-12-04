@@ -48,27 +48,34 @@ function instructorAreas(req: Request): readonly AreaKey[] {
     : ['instructor'];
 }
 
+/** A path no rule maps (e.g. a route added later) stays admin-only until it is mapped. */
+const UNMAPPED: readonly AreaKey[] = ['admin'];
+
 /** `/` holds the donation receipt settings; the other pages belong to invoices. */
-function settingsAreas(req: Request): readonly AreaKey[] | null {
+function settingsAreas(req: Request): readonly AreaKey[] {
   const segments = pathSegments(req);
   if (segments.length === 0) return ['donation-receipt'];
   if (segments.length === 1 && ['booking-import', 'direct-debit'].includes(segments[0])) {
     return ['invoice'];
   }
-  return null;
+  return UNMAPPED;
 }
 
+const TEMPLATE_ACTIONS = ['download', 'preview', 'upload'];
+
 /**
- * The list is open to every signed-in user; a single template (`/:type/...`, `/preview/:type`)
- * belongs to the area of its document type. An unknown type needs no area: the route answers 400.
+ * The list is open to every signed-in user; a single template (`/:type/:action`,
+ * `/preview/:type`) belongs to the area of its document type.
  */
 function templateAreas(req: Request): readonly AreaKey[] {
   const segments = pathSegments(req);
   if (segments.length === 0) return [];
+  if (segments.length !== 2) return UNMAPPED;
+  const [first, second] = segments;
   const type = (
-    segments[0] === 'preview' && segments.length > 1 ? segments[1] : segments[0]
+    first === 'preview' ? second : TEMPLATE_ACTIONS.includes(second) ? first : ''
   ).toUpperCase();
-  return isTemplateType(type) ? [templateArea(type)] : [];
+  return isTemplateType(type) ? [templateArea(type)] : UNMAPPED;
 }
 
 /** Every router under `/api` that needs a session, with the areas it requires. */
@@ -96,5 +103,9 @@ export function createApiRouter(adminGroup: string): Router {
   for (const mount of apiMounts(adminGroup)) {
     router.use(mount.path, requireAreas(mount.areas), mount.router);
   }
+  // Without this, an unknown /api path would fall through to the SPA's index.html in production.
+  router.use((_req, res) => {
+    res.status(404).json({ error: 'Not found' });
+  });
   return router;
 }

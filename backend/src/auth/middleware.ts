@@ -18,10 +18,9 @@ import type { AuthDeps } from './types.js';
 
 /**
  * The areas a route needs: all of them are required, `[]` means signed in only. A resolver picks
- * them from the request path (relative to the mount); `null` lets the request through to the
- * router, which answers 404 for paths it does not know.
+ * them from the request path (relative to the mount).
  */
-export type AreaRule = readonly AreaKey[] | ((req: Request) => readonly AreaKey[] | null);
+export type AreaRule = readonly AreaKey[] | ((req: Request) => readonly AreaKey[]);
 
 function notSignedIn(res: Response) {
   res.status(401).json({ error: 'Not signed in' });
@@ -53,15 +52,9 @@ async function recheckGroups(
   if (!session) return null;
   if (!session.refreshToken || !isRecheckDue(session, now, config)) return session.groups;
 
+  let result;
   try {
-    const result = await oidc.refresh(session.refreshToken);
-    await updateSessionGroups(
-      session.id,
-      result.groups,
-      result.refreshToken ?? session.refreshToken,
-      now,
-    );
-    return result.groups;
+    result = await oidc.refresh(session.refreshToken);
   } catch (err) {
     if (err instanceof OidcResponseError) {
       await deleteSession(session.id);
@@ -75,6 +68,14 @@ async function recheckGroups(
     await markGroupsChecked(session.id, now);
     return session.groups;
   }
+  // Outside the try: a failed write is a server error (500), not an unreachable provider.
+  await updateSessionGroups(
+    session.id,
+    result.groups,
+    result.refreshToken ?? session.refreshToken,
+    now,
+  );
+  return result.groups;
 }
 
 function sharedRecheck(
@@ -156,7 +157,7 @@ export function requireAreas(rule: AreaRule): RequestHandler {
       return;
     }
     const required = typeof rule === 'function' ? rule(req) : rule;
-    if (required === null || required.every((area) => auth.areas.includes(area))) {
+    if (required.every((area) => auth.areas.includes(area))) {
       next();
       return;
     }

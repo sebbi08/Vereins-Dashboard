@@ -28,7 +28,9 @@ export function createApp(options: { auth?: AuthDeps } = {}) {
   const auth = options.auth ?? authDepsFromEnv();
   const app = express();
   app.disable('x-powered-by');
-  const trustProxy = process.env.TRUST_PROXY?.trim();
+  // Production runs behind one reverse proxy unless TRUST_PROXY says otherwise.
+  const trustProxy =
+    process.env.TRUST_PROXY?.trim() || (process.env.NODE_ENV === 'production' ? '1' : '');
   if (trustProxy) app.set('trust proxy', trustProxyValue(trustProxy));
   app.use((_req, res, next) => {
     // No framing by other sites (clickjacking on "Send" or "Cancel"); no MIME sniffing.
