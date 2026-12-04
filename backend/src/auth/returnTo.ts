@@ -22,5 +22,7 @@ export function safeReturnTo(value: unknown): string {
   // Express matches paths case-insensitively, so /API/… is the API as well.
   const path = url.pathname.toLowerCase();
   if (path === '/api' || path.startsWith('/api/')) return '/';
-  return url.pathname + url.search + url.hash;
+  const result = url.pathname + url.search + url.hash;
+  // Dot segments can normalize to a leading `//` (`/.//host`), which is another host again.
+  return result.startsWith('//') ? '/' : result;
 }

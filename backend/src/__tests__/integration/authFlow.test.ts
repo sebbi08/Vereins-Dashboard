@@ -227,6 +227,13 @@ describe('login with the OpenID provider', () => {
     expect(callback.headers.location).toBe('/');
   });
 
+  it('returnTo cannot leave the app through dot segments', async () => {
+    const { callback } = await login('/.//evil.example');
+
+    expect(callback.status).toBe(302);
+    expect(callback.headers.location).toBe('/');
+  });
+
   it('me answers 401 without a session', async () => {
     const res = await request.get('/api/auth/me');
 
