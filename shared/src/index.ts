@@ -244,17 +244,23 @@ export interface TemplateValidationError {
   missingRequiredFields: string[];
 }
 
-export interface EmailSettings {
+export interface SmtpSettings {
   smtpHost: string;
   smtpPort: string;
   smtpUser: string;
   smtpPassword: string;
   smtpSecure: string;
+}
+
+export interface InvoiceEmailSettings {
   emailSubject: string;
   emailBody: string;
   emailTestAddress: string;
 }
 
+export type EmailSettings = SmtpSettings & InvoiceEmailSettings;
+
+export * from './areas.js';
 export * from './instructorRent.js';
 export * from './instructorInvoiceText.js';
 export * from './instructorInvoiceRequests.js';
